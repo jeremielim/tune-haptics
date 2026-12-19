@@ -209,6 +209,20 @@ public nonisolated struct TunerEvent: Codable, Equatable, Identifiable, Sendable
         TunerEvent(kind: .tap, time: time, intensity: intensity, sharpness: sharpness)
     }
 
+    /// The same feel: the same taps and holds, whatever their order and ids. A file keeps
+    /// three digits after the point.
+    static func isSame(_ one: [TunerEvent]?, _ other: [TunerEvent]?) -> Bool {
+        guard let one, let other else { return one == nil && other == nil }
+        return shape(one) == shape(other)
+    }
+
+    private static func shape(_ events: [TunerEvent]) -> [[Double]] {
+        events.sorted { $0.time < $1.time }.map { event in
+            [event.kind == .tap ? 0 : 1]
+                + [event.time, event.duration, event.intensity, event.sharpness].map { ($0 * 1000).rounded() }
+        }
+    }
+
     public static func hold(at time: Double, duration: Double, intensity: Double, sharpness: Double) -> TunerEvent {
         TunerEvent(kind: .hold, time: time, duration: duration, intensity: intensity, sharpness: sharpness)
     }
@@ -469,6 +483,21 @@ nonisolated struct TunerSetup: Sendable {
         for name in more.ahap where !ahap.contains(name) { ahap.append(name) }
     }
 
+    var startValues: TunerValues {
+        TunerValues(
+            haptics: start, system: system,
+            numbers: Dictionary(numbers.map { ($0.name, $0.value) }) { first, _ in first }
+        )
+    }
+
+    /// The names whose values are not the values in the app's code.
+    func changedNames(in values: TunerValues) -> [String] {
+        var names = values.haptics.filter { !TunerEvent.isSame($0.value, start[$0.key]) }.map(\.key)
+        names += values.system.filter { !$0.value.isSame(as: system[$0.key]) }.map(\.key)
+        names += numbers.filter { values.numbers[$0.name] ?? $0.value != $0.value }.map(\.name)
+        return names.sorted()
+    }
+
     private func has(_ more: TunerSetup) -> Bool {
         (more.start.keys + more.ahap).allSatisfy { start[$0] != nil }
             && more.system.keys.allSatisfy { system[$0] != nil }
@@ -539,21 +568,28 @@ nonisolated struct TunerValues: Codable, Sendable {
     var haptics: [String: [TunerEvent]] = [:]
     var system: [String: TunerSystemHaptic] = [:]
     var numbers: [String: Double] = [:]
+
+    var names: [String] { Array(haptics.keys) + system.keys + numbers.keys }
 }
 
 /// The file on the iPhone. The coding AI reads `saved`.
 nonisolated struct TunerFile: Codable {
     /// The haptics the person tapped Save on, as they were at that tap.
     struct Saved: Codable {
+        /// The last tap on Save.
         var at: Date
+        /// When Save kept each name. A Save keeps one haptic, so the others keep their own
+        /// time: a script must not write an old one again over newer work.
+        var times: [String: Date]
         /// The names whose saved values are not the values in the app's code.
         var changed: [String]
         var values: TunerValues
     }
 
     var app: String
-    /// A mark of the start values. Values for other start values are not loaded.
-    var basis: String
+    /// The values the app had in its code. After a new build, only a haptic whose code did
+    /// not change keeps its tuning (`TunerRestored`).
+    var start: TunerValues
     /// The last time the tuner wrote the file. It writes after every change.
     var wroteAt: Date
     /// Not there before the first Save.
@@ -565,10 +601,148 @@ nonisolated struct TunerFile: Codable {
     /// The patterns that come from an `.ahap` file in the app. `save-ahap.sh` writes these
     /// into the files of the same name in the project.
     var ahap: [String]?
+
+    static let encoder: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        // with parts of a second: two Saves can be less than a second apart
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(dateStyle))
+        }
+        return encoder
+    }()
+
+    static let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            try dateStyle.parse(decoder.singleValueContainer().decode(String.self))
+        }
+        return decoder
+    }()
+
+    private static let dateStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+}
+
+/// What the tuner starts with: the values in the app's code, and the tuning in the file that
+/// still fits them. Each name is on its own, so a new value in the code for one haptic does
+/// not drop the tuning of the others.
+nonisolated struct TunerRestored: Sendable {
+    var values: TunerValues
+    var saved: TunerFile.Saved?
+    /// Something in the file is old now, so the file must be written again.
+    var isFileOld = false
+
+    init(_ file: TunerFile?, into setup: TunerSetup) {
+        values = setup.startValues
+        guard let file else { return }
+        var kept = file.saved
+
+        /// The tuning stays when the code has the same value as before, or the value that Save
+        /// kept. The second is a Save that is in the code now, so it is not waiting any more.
+        func restore(_ name: String, isSame: Bool, isSavedOne: Bool, keep: () -> Void, dropSaved: () -> Void) {
+            if isSame || isSavedOne { keep() }
+            guard !isSame else { return }
+            isFileOld = true
+            dropSaved()
+            kept?.times[name] = nil
+        }
+
+        for (name, start) in setup.start {
+            guard let draft = file.draft.haptics[name] else { continue }
+            restore(
+                name,
+                isSame: TunerEvent.isSame(start, file.start.haptics[name]),
+                isSavedOne: TunerEvent.isSame(start, file.saved?.values.haptics[name]),
+                keep: { values.haptics[name] = draft },
+                dropSaved: { kept?.values.haptics[name] = nil }
+            )
+        }
+        for (name, start) in setup.system {
+            guard let draft = file.draft.system[name] else { continue }
+            restore(
+                name,
+                isSame: start.isSame(as: file.start.system[name]),
+                isSavedOne: start.isSame(as: file.saved?.values.system[name]),
+                keep: { values.system[name] = draft },
+                dropSaved: { kept?.values.system[name] = nil }
+            )
+        }
+        for spec in setup.numbers {
+            guard let draft = file.draft.numbers[spec.name] else { continue }
+            restore(
+                spec.name,
+                isSame: spec.value == file.start.numbers[spec.name],
+                isSavedOne: spec.value == file.saved?.values.numbers[spec.name],
+                // the slider can have a new range
+                keep: { values.numbers[spec.name] = min(max(draft, spec.range.lowerBound), spec.range.upperBound) },
+                dropSaved: { kept?.values.numbers[spec.name] = nil }
+            )
+        }
+
+        // a name the app does not tune any more
+        if var saved = kept {
+            saved.values.haptics = saved.values.haptics.filter { setup.start[$0.key] != nil }
+            saved.values.system = saved.values.system.filter { setup.system[$0.key] != nil }
+            saved.values.numbers = saved.values.numbers.filter { number in setup.numbers.contains { $0.name == number.key } }
+            let names = Set(saved.values.names)
+            if names != Set(saved.times.keys) { isFileOld = true }
+            saved.times = saved.times.filter { names.contains($0.key) }
+            saved.changed = setup.changedNames(in: saved.values)
+            self.saved = names.isEmpty ? nil : saved
+        }
+    }
+}
+
+/// The text that Copy prompt gives a coding AI: what to change, and the values.
+nonisolated enum TunerPrompt {
+    static func text(for values: TunerValues, in setup: TunerSetup) -> String {
+        let changed = Set(setup.changedNames(in: values))
+        let only = TunerValues(
+            haptics: values.haptics.filter { changed.contains($0.key) }.mapValues { $0.sorted { $0.time < $1.time } },
+            system: values.system.filter { changed.contains($0.key) },
+            numbers: values.numbers.filter { changed.contains($0.key) }
+        )
+        guard !changed.isEmpty, let data = try? TunerFile.encoder.encode(only) else { return "" }
+
+        var steps: [String] = []
+        for name in only.haptics.keys.sorted() {
+            steps.append(setup.ahap.contains(name)
+                ? "`\(name)`: a custom pattern. Change `\(name).ahap`."
+                : "`\(name)`: a custom pattern. Change its events in the Swift code.")
+        }
+        for name in only.system.keys.sorted() {
+            steps.append("`\(name)`: a system haptic. Change the app's own feedback call.")
+        }
+        for name in only.numbers.keys.sorted() {
+            steps.append("`\(name)`: a number. Change the constant, and the fallback in `TuneHaptics.number(\"\(name)\", …)`.")
+        }
+
+        var rules = ["Use each value exactly. Change nothing else."]
+        if !only.haptics.isEmpty {
+            rules.append("In `haptics`, a `tap` is a transient event (`HapticTransient`) and a `hold` is a continuous event (`HapticContinuous`, with `duration`). Times are in seconds. Replace the old taps and holds with this list. Keep sounds, parameter curves and Metadata.")
+        }
+        if !only.system.isEmpty {
+            rules.append("In `system`, `impactLight`, `impactMedium` and `impactHeavy` are impact weights, and `impactSoft` and `impactRigid` are impact flexibilities. Only an impact uses `intensity`.")
+        }
+        rules.append("Keep the `TuneHaptics` calls. If `.tuneHaptics(…)` or `TuneHaptics.configure(…)` lists one of these values, change it there too.")
+
+        return """
+        Write these haptic values into my iOS app's code. I tuned them by feel on my iPhone with TuneHaptics.
+
+        \(steps.map { "- " + $0 }.joined(separator: "\n"))
+
+        ```json
+        \(String(decoding: data, as: UTF8.self))
+        ```
+
+        \(rules.map { "- " + $0 }.joined(separator: "\n"))
+        """
+    }
 }
 
 /// The picks and the numbers the app reads, safe from any thread. It also loads the file,
-/// when the start values are still the same.
+/// and keeps the tuning that still fits the app's code.
 nonisolated final class TunerStore: Sendable {
     static let shared = TunerStore()
 
@@ -581,6 +755,7 @@ nonisolated final class TunerStore: Sendable {
     let haptics: [String: [TunerEvent]]
     /// What Save kept, as loaded.
     let saved: TunerFile.Saved?
+    let isFileOld: Bool
     private let live: OSAllocatedUnfairLock<Live>
 
     static var fileURL: URL {
@@ -588,27 +763,15 @@ nonisolated final class TunerStore: Sendable {
     }
 
     init() {
-        var haptics = TunerSetup.current.start
-        var saved: TunerFile.Saved?
-        var live = Live(
-            system: TunerSetup.current.system,
-            numbers: Dictionary(TunerSetup.current.numbers.map { ($0.name, $0.value) }) { first, _ in first }
-        )
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
         // "-tuner-fresh" starts from the start values, for tests
-        if !ProcessInfo.processInfo.arguments.contains("-tuner-fresh"),
-           let data = try? Data(contentsOf: Self.fileURL),
-           let file = try? decoder.decode(TunerFile.self, from: data),
-           file.basis == Self.basis {
-            saved = file.saved
-            for (name, events) in file.draft.haptics where haptics[name] != nil { haptics[name] = events }
-            for (name, pick) in file.draft.system where live.system[name] != nil { live.system[name] = pick }
-            for (name, value) in file.draft.numbers where live.numbers[name] != nil { live.numbers[name] = value }
-        }
-        self.haptics = haptics
-        self.saved = saved
-        self.live = OSAllocatedUnfairLock(initialState: live)
+        let isFresh = ProcessInfo.processInfo.arguments.contains("-tuner-fresh")
+        let data = isFresh ? nil : try? Data(contentsOf: Self.fileURL)
+        let file = data.flatMap { try? TunerFile.decoder.decode(TunerFile.self, from: $0) }
+        let restored = TunerRestored(file, into: .current)
+        haptics = restored.values.haptics
+        saved = restored.saved
+        isFileOld = restored.isFileOld
+        live = OSAllocatedUnfairLock(initialState: Live(system: restored.values.system, numbers: restored.values.numbers))
     }
 
     var picks: [String: TunerSystemHaptic] { live.withLock { $0.system } }
@@ -619,28 +782,6 @@ nonisolated final class TunerStore: Sendable {
 
     func setPick(_ pick: TunerSystemHaptic, named name: String) { live.withLock { $0.system[name] = pick } }
     func setNumber(_ value: Double, named name: String) { live.withLock { $0.numbers[name] = value } }
-
-    /// Changes when the start values change, and is the same on every launch.
-    static let basis: String = {
-        var text = ""
-        for (name, events) in TunerSetup.current.start.sorted(by: { $0.key < $1.key }) {
-            text += "\(name):"
-            for event in events {
-                text += "\(event.kind.rawValue),\(event.time),\(event.duration),\(event.intensity),\(event.sharpness);"
-            }
-        }
-        for (name, pick) in TunerSetup.current.system.sorted(by: { $0.key < $1.key }) {
-            text += "\(name)=\(pick.kind.rawValue),\(pick.intensity);"
-        }
-        for number in TunerSetup.current.numbers {
-            text += "\(number.name)=\(number.value),\(number.range.lowerBound),\(number.range.upperBound),\(number.step);"
-        }
-        var hash: UInt64 = 14_695_981_039_346_656_037
-        for byte in text.utf8 {
-            hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211
-        }
-        return String(hash, radix: 16)
-    }()
 }
 
 /// The two ways to change a custom pattern, as in hapcha. A system haptic has no tabs.
@@ -739,6 +880,9 @@ final class TunerModel {
         item = items.first
         fitSpan()
 
+        // a new build has new values in its code: the scripts must not read the old file
+        if store.isFileOld { write() }
+
         // for screenshots and tests: open the sheet, show one haptic or tab, save at launch
         let arguments = ProcessInfo.processInfo.arguments
         isOpen = arguments.contains("-tuner-open")
@@ -816,7 +960,7 @@ final class TunerModel {
     /// The haptic is not the one in the app's code any more. Reset brings that one back.
     func isChanged(_ item: TunerItem) -> Bool {
         switch item {
-        case .pattern(let name): Self.shape(haptics[name]) != Self.shape(TunerSetup.current.start[name])
+        case .pattern(let name): !TunerEvent.isSame(haptics[name], TunerSetup.current.start[name])
         case .system(let name): system[name]?.isSame(as: TunerSetup.current.system[name]) != true
         }
     }
@@ -825,7 +969,7 @@ final class TunerModel {
     func isUnsaved(_ item: TunerItem) -> Bool {
         let isSame = switch item {
         case .pattern(let name):
-            Self.shape(haptics[name]) == Self.shape(saved?.values.haptics[name] ?? TunerSetup.current.start[name])
+            TunerEvent.isSame(haptics[name], saved?.values.haptics[name] ?? TunerSetup.current.start[name])
         case .system(let name):
             system[name]?.isSame(as: saved?.values.system[name] ?? TunerSetup.current.system[name]) == true
         }
@@ -834,13 +978,6 @@ final class TunerModel {
 
     private func isUnsaved(_ spec: TunerNumber) -> Bool {
         numbers[spec.name] != saved?.values.numbers[spec.name] ?? spec.value
-    }
-
-    /// The values of a pattern, without the ids.
-    private static func shape(_ events: [TunerEvent]?) -> [[Double]] {
-        (events ?? []).sorted { $0.time < $1.time }.map {
-            [$0.kind == .tap ? 0 : 1, $0.time, $0.duration, $0.intensity, $0.sharpness]
-        }
     }
 
     /// Back to the values the app has in its code.
@@ -1160,14 +1297,11 @@ final class TunerModel {
         autosaveTask?.cancel()
         autosaveTask = nil
         let before = saved
-        var values = saved?.values ?? TunerValues()
-        switch item {
-        case .pattern(let name): values.haptics[name] = events
-        case .system(let name): values.system[name] = system[name]
-        case nil: break
-        }
-        for spec in shownSpecs { values.numbers[spec.name] = numbers[spec.name] }
-        saved = TunerFile.Saved(at: .now, changed: Self.changedNames(in: values), values: values)
+        let now = Date.now
+        let values = valuesToKeep
+        var times = saved?.times ?? [:]
+        for name in [item?.name].compactMap(\.self) + shownSpecs.map(\.name) { times[name] = now }
+        saved = TunerFile.Saved(at: now, times: times, changed: TunerSetup.current.changedNames(in: values), values: values)
         guard write() else {
             saved = before
             return
@@ -1181,19 +1315,36 @@ final class TunerModel {
         }
     }
 
+    /// What Save kept, with the haptic in the tuner and the numbers in its sheet as they are now.
+    private var valuesToKeep: TunerValues {
+        var values = saved?.values ?? TunerValues()
+        switch item {
+        case .pattern(let name): values.haptics[name] = events
+        case .system(let name): values.system[name] = system[name]
+        case nil: break
+        }
+        for spec in shownSpecs { values.numbers[spec.name] = numbers[spec.name] }
+        return values
+    }
+
+    /// There is something for a coding AI to write.
+    var canCopyPrompt: Bool {
+        phase == .idle && !TunerSetup.current.changedNames(in: valuesToKeep).isEmpty
+    }
+
+    /// Copy prompt: the same values as a tap on Save now, with what to do with them. For a
+    /// coding AI that can't reach the iPhone.
+    func copyPrompt() {
+        guard canCopyPrompt else { return }
+        UIPasteboard.general.string = TunerPrompt.text(for: valuesToKeep, in: .current)
+        AccessibilityNotification.Announcement("Copied").post()
+    }
+
     /// The button says Save again: the time is up, or there is something new to save.
     private func endSavedNote() {
         showsSavedTask?.cancel()
         showsSavedTask = nil
         if showsSaved { showsSaved = false }
-    }
-
-    /// The names whose values are not the values in the app's code.
-    private static func changedNames(in values: TunerValues) -> [String] {
-        var names = values.haptics.filter { shape($0.value) != shape(TunerSetup.current.start[$0.key]) }.map(\.key)
-        names += values.system.filter { !$0.value.isSame(as: TunerSetup.current.system[$0.key]) }.map(\.key)
-        names += TunerSetup.current.numbers.filter { values.numbers[$0.name] ?? $0.value != $0.value }.map(\.name)
-        return names.sorted()
     }
 
     /// A value changed. The file gets it at once, so a stop or a new build from Xcode keeps
@@ -1238,7 +1389,7 @@ final class TunerModel {
         let unsaved = items.filter(isUnsaved).map(\.name) + specs.filter(isUnsaved).map(\.name)
         let file = TunerFile(
             app: Bundle.main.bundleIdentifier ?? "",
-            basis: TunerStore.basis,
+            start: TunerSetup.current.startValues,
             wroteAt: .now,
             saved: saved,
             draft: TunerValues(
@@ -1249,17 +1400,7 @@ final class TunerModel {
             unsaved: unsaved.sorted(),
             ahap: TunerSetup.current.ahap.sorted()
         )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        return try encoder.encode(file)
-    }
-
-    /// The backup when the coding AI can't reach the iPhone: the file's own JSON, to paste.
-    /// Every value is exact, as in the file.
-    var valuesText: String {
-        guard let data = try? fileData() else { return "" }
-        return String(decoding: data, as: UTF8.self)
+        return try TunerFile.encoder.encode(file)
     }
 }
 
@@ -1892,7 +2033,7 @@ struct TunerSheet: View {
     }
 }
 
-/// Close, the haptic's name, Save.
+/// Close and Copy prompt, the haptic's name, Save.
 struct TunerToolbar: View {
     let model: TunerModel
     /// From the sheet's top edge to the middle of the name.
@@ -1901,8 +2042,11 @@ struct TunerToolbar: View {
     var body: some View {
         // equal sides keep the name in the middle
         HStack(spacing: 8) {
-            TunerCircleButton(title: "Close", symbol: "chevron.down", size: 44, action: model.close)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                TunerCircleButton(title: "Close", symbol: "chevron.down", size: 44, action: model.close)
+                TunerCopyButton(model: model)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             TunerItemMenu(model: model)
                 .layoutPriority(1)
             Button(action: model.save) {
@@ -1938,6 +2082,33 @@ struct TunerToolbar: View {
     }
 }
 
+/// Copies a prompt for a coding AI, with the tuned values. A check mark says it is copied.
+struct TunerCopyButton: View {
+    let model: TunerModel
+    /// Goes up with each copy, and starts the check mark's time again.
+    @State private var copies = 0
+    @State private var isCopied = false
+
+    var body: some View {
+        TunerCircleButton(title: isCopied ? "Copied" : "Copy prompt", symbol: isCopied ? "checkmark" : "doc.on.doc", size: 44, action: copy)
+            .contentTransition(.symbolEffect(.replace))
+            .animation(.snappy(duration: 0.2), value: isCopied)
+            .disabled(!model.canCopyPrompt)
+            .task(id: copies) {
+                guard copies > 0 else { return }
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                isCopied = false
+            }
+    }
+
+    private func copy() {
+        model.copyPrompt()
+        isCopied = true
+        copies += 1
+    }
+}
+
 /// The haptic in the tuner, and a menu to change to another one. A dot marks a haptic with
 /// a change that is not saved yet.
 struct TunerItemMenu: View {
@@ -1950,13 +2121,12 @@ struct TunerItemMenu: View {
             Menu {
                 section("Patterns", model.items.filter { if case .pattern = $0 { true } else { false } })
                 section("System", model.items.filter { if case .system = $0 { true } else { false } })
-                Section {
-                    if model.isChanged(current) {
+                if model.isChanged(current) {
+                    Section {
                         Button("Reset \(current.name)", systemImage: "arrow.counterclockwise", role: .destructive) {
                             model.reset(current)
                         }
                     }
-                    copyButton
                 }
             } label: {
                 HStack(spacing: 4) {
@@ -1984,13 +2154,6 @@ struct TunerItemMenu: View {
             Text("Values")
                 .font(.headline)
                 .opacity(hasLanded ? 1 : 0)
-        }
-    }
-
-    /// For when the coding AI can't reach the iPhone.
-    private var copyButton: some View {
-        Button("Copy values", systemImage: "doc.on.doc") {
-            UIPasteboard.general.string = model.valuesText
         }
     }
 

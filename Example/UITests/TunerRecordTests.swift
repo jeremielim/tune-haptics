@@ -179,6 +179,23 @@ final class TunerRecordTests: XCTestCase {
         XCTAssertFalse(reset.waitForExistence(timeout: 1), "Reset brings the start value back")
     }
 
+    /// Copy prompt waits for a change, then says it copied.
+    @MainActor
+    func testCopyPrompt() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-tuner-open", "-tuner-fresh", "-tuner-show", "dotLands"]
+        app.launch()
+        let copy = app.buttons["Copy prompt"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 2))
+        XCTAssertFalse(copy.isEnabled, "nothing to copy yet")
+        app.sliders["tuner.slider.Time between ticks"].adjust(toNormalizedSliderPosition: 0.8)
+        XCTAssertTrue(copy.isEnabled)
+        attach(app, "copy prompt")
+        copy.tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 2))
+        XCTAssertTrue(copy.waitForExistence(timeout: 4), "then it says Copy prompt again")
+    }
+
     /// Full value is the top edge of a lane, and the whole dot there can be dragged.
     @MainActor
     func testFullValueIsTheTopOfTheLane() throws {

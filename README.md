@@ -28,7 +28,7 @@ The tuner shows only in Debug builds. A Release build has the calls, and they do
 
 1. In Xcode, choose **File › Add Package Dependencies**.
 2. Paste `https://github.com/jeremielim/tune-haptics`.
-3. Set **Dependency Rule** to **Branch** `main`. There is no version tag yet.
+3. Set **Dependency Rule** to **Up to Next Major Version** from `0.1.0`.
 4. Add the **TuneHaptics** library to your app target.
 
 ### Use it
@@ -51,9 +51,22 @@ The tuner shows only in Debug builds. A Release build has the calls, and they do
                            TunerNumber("landGap", 0.1, in: 0.02...0.4, title: "Time between ticks", unit: "s", under: "dotLands")
                        ]
                    ) { name in
-                       // your own button for this haptic, with sample data
-                       if name == "bookmark" { BookmarkButton(isSaved: .constant(false)) }
+                       TunedButtons(name: name)
                    }
+           }
+       }
+   }
+
+   /// Your own button for each haptic, with sample data. `@State` lets a tap change it, and
+   /// a haptic with a trigger needs that change to play.
+   struct TunedButtons: View {
+       let name: String
+       @State private var isSaved = false
+
+       var body: some View {
+           switch name {
+           case "bookmark": BookmarkButton(isSaved: $isSaved)
+           default: EmptyView()   // no button: the tuner shows the haptic's graph
            }
        }
    }
@@ -100,10 +113,12 @@ WATCH=1 sh ~/tune-haptics/Tools/save-ahap.sh com.example.app
 Each Save on the iPhone now writes the taps and holds into the `.ahap` file with the same name. Sounds, parameter curves and Metadata stay as they are. Control-C stops it. With no `WATCH`, it takes the last Save and stops.
 
 - The iPhone must be one that Xcode knows, on the cable or on the same Wi-Fi.
-- The script does not write over a file that changed after you tapped Save. `FORCE=1` writes anyway.
-- Build the app again after it writes. The tuner then starts from the new file.
+- "Saved" in the tuner means saved on the iPhone. Your code has the values when the script says `Wrote …`.
+- The script does not write over a file that changed after you saved that haptic. `FORCE=1` writes anyway.
+- With more than one iPhone, it takes the newest Save and names the others. `DEVICE=<identifier>` reads from only one.
+- Build the app again after it writes. The tuner then starts from the new file. Your changes to the other haptics stay, also with no Save.
 
-A system haptic, a number and a pattern in Swift code are not in a file. The script names them with their values. Change them by hand, or give them to your coding AI: in the tuner, tap the haptic's name, then **Copy values**. The skills below do all of this for you.
+A system haptic, a number and a pattern in Swift code are not in a file. The script names them with their values. Change them by hand, or give them to your coding AI: in the tuner, tap **Copy prompt** (next to Close) and paste it. It has your saved changes, the haptic on the screen, and what to do with them. The skills below do all of this for you.
 
 ### Try the example
 

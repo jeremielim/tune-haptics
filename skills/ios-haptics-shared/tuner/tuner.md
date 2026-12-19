@@ -192,28 +192,32 @@ Tell the person only the parts their haptics have.
 
    It reads each iPhone Xcode has paired with, by cable or Wi-Fi, through `xcrun devicectl device copy from`. If it knows an iPhone and can't reach it, or can't get the list of iPhones, it does not read a Simulator in its place.
 3. Read the lines it prints after the file:
-   - "Changed and saved": the names to write back in step 4.
+   - "Saved since AFTER, write only these": the names to write back in step 4. A name with "(the start value)" went back to the start: put the start value back.
+   - "Changed and saved": every saved name, also the ones you wrote back before. Do not write those again: the person can have changed the code since. With no "Saved since" line, this is your first pull, and these are the names to write back.
    - "Changed and NOT saved": the person still works on these. Do not write them.
-   - "AFTER=…": the time of this Save.
+   - "AFTER=…": the time of this Save. Copy it with its parts of a second.
+   - "Xcode knows more iPhones": the script took the newest Save. If an iPhone in this list is the one the person tunes on, ask, and run it with that `DEVICE`.
 4. Write the values back (step 4). Tell the person in one line what you wrote, and that they can tune the next one.
 5. Wait again, with that time, so a Save made while you worked is not missed: `WAIT=540 AFTER=<time> sh <this skill>/shared/tuner/pull-values.sh com.example.app`.
 6. If it stops with "No new Save" (exit code 2), run it again with the `AFTER` it prints. After two waits with no Save, stop and ask the person to tell you when they tapped Save. Then run it with no `WAIT`: it takes the file as it is now, and tells how long ago Save was tapped. A time that does not fit means another iPhone: run it with `DEVICE=<identifier>` for one of the iPhones it names.
-7. If it can't reach the iPhone, ask the person to unlock it or plug it in, and run it again. If it still fails, ask them to tap **Save**, tap the name at the top, tap **Copy values**, and paste the text here. The text is the file itself, with every value exact.
+7. If it can't reach the iPhone, ask the person to unlock it or plug it in, and run it again. If it still fails, ask them to tap **Copy prompt** (next to Close) and paste the text here. It has their saved changes and the haptic on the screen, with every value exact.
 
-Do not change the block in `TuneHaptics.swift` while the person tunes: the tuner starts from zero when the block changes. They do not need a new build after you write values back. The tuner plays its own newest values.
+Do not change the block in `TuneHaptics.swift` while the person tunes: a haptic whose start value changes loses its tuning. They do not need a new build after you write values back. The tuner plays its own newest values.
 
-When the person says **done**, run the script one more time with no `WAIT`. Write back what is saved. If it lists names that are NOT saved, ask if they want those too. A yes means: ask them to tap Save on each. Then go to step 5.
+When the person says **done**, run the script one more time with no `WAIT`, and with the last `AFTER`. Write back what was saved since. If it lists names that are NOT saved, ask if they want those too. A yes means: ask them to tap Save on each. Then go to step 5.
 
 ## 4. Write the values back into the code
 
 The file has:
 
-- `saved.changed`: the names that are saved and are not the start values any more. Write back only these. With an empty list, change nothing and say so. If you wrote a name back after an earlier Save and it is not in the list now, the person went back to the start: put the start value back.
+- `saved.changed`: the names that are saved and are not the start values any more. Write back only these, and of these only the ones saved since your last pull. With an empty list, change nothing and say so. If you wrote a name back after an earlier Save and it is not in the list now, the person went back to the start: put the start value back.
+- `saved.times`: when the person saved each name.
 - `saved.values`: the values to write.
   - `haptics.<name>`: a list of `tap` and `hold` items, in seconds, with `intensity` and `sharpness` from 0 to 1.
   - `system.<name>`: `kind` (`success`, `warning`, `error`, `selection`, `impactLight`, `impactMedium`, `impactHeavy`, `impactSoft`, `impactRigid`) and `intensity`. Only an impact uses `intensity`.
   - `numbers.<name>`: the value.
-- `saved.at`: when the person tapped Save.
+- `saved.at`: when the person last tapped Save.
+- `start`: the values the app had when it was built.
 - `draft` and `unsaved`: work that is not saved. Do not write it.
 
 These are the person's choices, made by feel. Use them exactly.

@@ -10,12 +10,12 @@
 # taps Save in that time, it stops with exit code 2. Run it again to wait more.
 # AFTER=<time>: with WAIT, takes a Save newer than this one. Give the "saved.at" of the last
 # file, so a Save made while you worked is not missed. With no AFTER, it waits for a Save
-# newer than the start of the script.
+# newer than the start of the script. With AFTER, it also says which names were saved since.
 #
 # Where it reads:
-# 1. A real iPhone that Xcode knows (cable, or Wi-Fi after "Connect via network"): the one
-#    that connected last. If Xcode knows more, the script names them. Set
-#    DEVICE=<identifier or name> to read from one of them. With WAIT, it looks at each one.
+# 1. The real iPhones that Xcode knows (cable, or Wi-Fi after "Connect via network"). It
+#    looks at each one and takes the file with the newest Save. It names the others, and
+#    says when one could not be read. Set DEVICE=<identifier or name> to read from only one.
 # 2. If Xcode knows no iPhone, the booted Simulator (to test the loop; it plays no haptics).
 #    If an iPhone is known but not in reach, or the list of iPhones can't be read, it does
 #    not use a Simulator: that file is not the person's tuning. Set SIMULATOR=<udid> to
@@ -33,24 +33,30 @@ EVERY="${EVERY:-3}"
 AFTER="${AFTER:-}"
 if [ "$WAIT" -gt 0 ] && [ -z "$AFTER" ]; then AFTER="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi
 LIST="$(mktemp)"
-COPY="$(mktemp)"
-trap 'rm -f "$LIST" "$COPY"' EXIT
+COPIES="$(mktemp -d)"
+trap 'rm -rf "$LIST" "$COPIES"' EXIT
 
 # Prints the file, then what matters in it. The times in the file are UTC.
 report() {
   if [ -z "${QUIET:-}" ]; then cat "$OUT"; echo; fi
-  python3 -I - "$OUT" <<'FACTS'
+  python3 -I - "$OUT" "$AFTER" <<'FACTS'
 import datetime, json, sys
+def when(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
 try:
     data = json.load(open(sys.argv[1]))
 except Exception:
     print("The file is not JSON. Ask the person to tap Save again."); sys.exit(0)
 saved = data.get("saved")
 if saved:
-    then = datetime.datetime.fromisoformat(saved["at"].replace("Z", "+00:00"))
-    ago = int((datetime.datetime.now(datetime.timezone.utc) - then).total_seconds())
+    ago = int((datetime.datetime.now(datetime.timezone.utc) - when(saved["at"])).total_seconds())
     print(f"Save tapped {ago} s ago. For the next wait: AFTER={saved['at']}")
-    print("Changed and saved: " + (", ".join(saved.get("changed", [])) or "nothing"))
+    changed = saved.get("changed", [])
+    print("Changed and saved: " + (", ".join(changed) or "nothing"))
+    if sys.argv[2]:
+        since = sorted(name for name, at in saved.get("times", {}).items() if when(at) > when(sys.argv[2]))
+        print("Saved since AFTER, write only these: "
+              + (", ".join(name if name in changed else name + " (the start value)" for name in since) or "nothing"))
 else:
     print("Save is NOT tapped yet. Ask the person to tap Save in the tuner.")
 if data.get("unsaved"):
@@ -58,15 +64,51 @@ if data.get("unsaved"):
 FACTS
 }
 
-# With WAIT, only a file with a newer Save counts. Both times are UTC in one format, so they
-# compare as text.
-is_new() {
-  [ "$WAIT" -eq 0 ] && return 0
-  python3 -I - "$COPY" "$AFTER" <<'NEW' 2>/dev/null
-import json, sys
-saved = json.load(open(sys.argv[1])).get("saved") or {}
-sys.exit(0 if saved.get("at", "") > sys.argv[2] else 1)
-NEW
+# Picks the copy with the newest Save, from $COPIES/<number>.json. With WAIT, only a Save newer
+# than AFTER counts. Prints the number, and nothing when no copy counts. What to say about the
+# other iPhones goes to $COPIES/others.
+newest() {
+  python3 -I - "$COPIES" "$WAIT" "$AFTER" <<'NEWEST'
+import datetime, json, pathlib, sys
+folder, waits, after = pathlib.Path(sys.argv[1]), sys.argv[2] != "0", sys.argv[3]
+def when(text):
+    return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+never = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
+now = datetime.datetime.now(datetime.timezone.utc)
+found = []
+for line in (folder / "phones").read_text().splitlines():
+    number, device, name = line.split("\t")
+    saved = wrote = None
+    if (folder / f"{number}.ok").exists():
+        try:
+            data = json.loads((folder / f"{number}.json").read_text())
+            wrote = when(data["wroteAt"]) if data.get("wroteAt") else never
+            saved = when(data["saved"]["at"]) if data.get("saved") else never
+        except Exception:
+            # not a file of the tuner: the report says so, when there is no better one
+            saved = wrote = never
+    found.append((number, device, name, saved, wrote))
+good = [one for one in found if one[3] is not None and (not waits or one[3] > when(after))]
+if not good:
+    sys.exit(0)
+# the first one wins a tie: it connected last
+best = max(good, key=lambda one: (one[3], one[4]))
+lines = []
+for one in found:
+    number, device, name, saved, wrote = one
+    if one is best:
+        continue
+    if saved is None:
+        lines.append(f"  {name}: could not read it. It is not in reach, or the tuner is not on it. DEVICE={device}")
+    elif saved == never:
+        lines.append(f"  {name}: no Save on it. DEVICE={device}")
+    else:
+        lines.append(f"  {name}: an older Save, {int((now - saved).total_seconds())} s ago. DEVICE={device}")
+if lines:
+    lines.insert(0, "Xcode knows more iPhones. If the person tuned on one of these, read from it:")
+(folder / "others").write_text("".join(line + "\n" for line in lines))
+print(best[0])
+NEWEST
 }
 
 # Prints "identifier<TAB>name" for each physical iPhone Xcode has paired with, newest
@@ -86,16 +128,6 @@ for d in phones:
 PY
 }
 
-# Names the other iPhones Xcode knows. One of them can have the newer values.
-others() {
-  local rest
-  rest="$(printf '%s\n' "$DEVICES" | awk -F'\t' -v id="$1" '$1 != "" && $1 != id { print "  " $2 ": DEVICE=" $1 }')"
-  if [ -n "$rest" ]; then
-    echo "Xcode knows more iPhones. If these values are old, read from the one the person tuned on:"
-    echo "$rest"
-  fi
-}
-
 # One look at each place. Returns 0 when it has the file in $OUT.
 look() {
   DEVICES=""
@@ -113,33 +145,53 @@ Try again. To read from a Simulator on purpose, set SIMULATOR=<udid>."
   fi
 
   PROBLEM=""
+  rm -f "$COPIES"/*
+  touch "$COPIES/phones"
+  NUMBER=0
   while IFS=$'\t' read -r ID NAME; do
     [ -z "$ID" ] && continue
-    if xcrun devicectl device copy from --timeout 10 --device "$ID" --domain-type appDataContainer \
-        --domain-identifier "$BUNDLE" --source "$SOURCE" --destination "$COPY" >/dev/null 2>&1 </dev/null; then
-      is_new || continue
-      cp "$COPY" "$OUT"
-      echo "Copied from $NAME: $OUT"
-      report
-      others "$ID"
-      return 0
-    fi
-    PROBLEM="${PROBLEM}Could not reach $NAME. Is it unlocked and on the same Wi-Fi, or on the cable?
+    NUMBER=$((NUMBER + 1))
+    printf '%s\t%s\t%s\n' "$NUMBER" "$ID" "$NAME" >> "$COPIES/phones"
+    # all at once: one that is not in reach takes 10 s
+    (
+      if xcrun devicectl device copy from --timeout 10 --device "$ID" --domain-type appDataContainer \
+          --domain-identifier "$BUNDLE" --source "$SOURCE" --destination "$COPIES/$NUMBER.json" >/dev/null 2>&1 </dev/null; then
+        touch "$COPIES/$NUMBER.ok"
+      fi
+    ) &
+  done <<< "$DEVICES"
+  wait
+
+  PICK="$(newest)"
+  if [ -n "$PICK" ]; then
+    cp "$COPIES/$PICK.json" "$OUT"
+    echo "Copied from $(awk -F'\t' -v n="$PICK" '$1 == n { print $3 }' "$COPIES/phones"): $OUT"
+    report
+    cat "$COPIES/others"
+    return 0
+  fi
+  while IFS=$'\t' read -r NUMBER ID NAME; do
+    [ -f "$COPIES/$NUMBER.ok" ] && continue
+    PROBLEM="${PROBLEM}Could not read the tuner's file on $NAME. Two things to check:
+  Is the iPhone unlocked, and on the cable or on the same Wi-Fi?
+  Did the app with the tuner run on it, and did you change or save a haptic?
 "
     MISSED=1
-  done <<< "$DEVICES"
+  done < "$COPIES/phones"
 
   if [ "$MISSED" = 1 ]; then
-    PROBLEM="${PROBLEM}No copy. Unlock the iPhone or plug it in, then try again.
+    PROBLEM="${PROBLEM}No copy. Check these, then try again.
 To read from a Simulator instead, set SIMULATOR=<udid> and not DEVICE."
     return 1
   fi
   [ -n "$DEVICES" ] && return 1
 
   if CONTAINER="$(xcrun simctl get_app_container "${SIMULATOR:-booted}" "$BUNDLE" data 2>/dev/null)" && [ -f "$CONTAINER/$SOURCE" ]; then
-    cp "$CONTAINER/$SOURCE" "$COPY"
-    is_new || return 1
-    cp "$COPY" "$OUT"
+    cp "$CONTAINER/$SOURCE" "$COPIES/1.json"
+    touch "$COPIES/1.ok"
+    printf '1\tSimulator\tSimulator\n' > "$COPIES/phones"
+    [ -n "$(newest)" ] || return 1
+    cp "$COPIES/1.json" "$OUT"
     echo "Copied from the Simulator: $OUT"
     report
     return 0

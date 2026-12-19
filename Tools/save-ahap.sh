@@ -18,7 +18,9 @@
 #    pattern in Swift code are not in a file. Change those by hand, or give them to your
 #    coding AI.
 #
-# It does not write over a file that changed after you tapped Save. FORCE=1 writes anyway.
+# Each pattern has its own Save time. The script does not write over a file that changed after
+# you saved that pattern, also when you save another one later. FORCE=1 writes anyway.
+# With AFTER or WATCH, it writes only what you saved since.
 # Build the app again after it writes: the tuner then starts from the new file.
 set -euo pipefail
 
@@ -30,16 +32,31 @@ PULL="$HERE/pull-values.sh"
 [ -f "$PULL" ] || { echo "pull-values.sh must be next to this script: $PULL" >&2; exit 1; }
 VALUES="$(mktemp)"
 NOTES="$(mktemp)"
-trap 'rm -f "$VALUES" "$NOTES"' EXIT
+# What this run wrote into each file. A file that still has it was not changed by the person.
+WROTE="$(mktemp)"
+trap 'rm -f "$VALUES" "$NOTES" "$WROTE"' EXIT
+# Names saved at this time or before are done.
+SINCE="${AFTER:-}"
 
 # Writes the files from the copy in $VALUES.
 write() {
-  FORCE="${FORCE:-}" python3 -I - "$VALUES" "$ROOT" <<'WRITE'
-import json, os, re, sys
+  FORCE="${FORCE:-}" python3 -I - "$VALUES" "$ROOT" "$WROTE" "$SINCE" <<'WRITE'
+import hashlib, json, os, re, sys
 from datetime import datetime, timezone
 
-values_path, root = sys.argv[1], sys.argv[2]
+values_path, root, wrote_path, since = sys.argv[1:5]
 force = bool(os.environ.get("FORCE"))
+
+def when(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+def mark(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+try:
+    wrote = json.load(open(wrote_path))
+except Exception:
+    wrote = {}
 try:
     data = json.load(open(values_path))
 except Exception:
@@ -47,7 +64,7 @@ except Exception:
 saved = data.get("saved")
 if not saved:
     print("Save is not tapped yet. Tap Save in the tuner, then run this again."); sys.exit(1)
-saved_at = datetime.fromisoformat(saved["at"].replace("Z", "+00:00"))
+times = {name: when(at) for name, at in saved.get("times", {}).items()}
 values = saved.get("values", {})
 changed = saved.get("changed", [])
 # An older tuner does not say which patterns are files: then the file's name decides.
@@ -56,6 +73,9 @@ from_files = data.get("ahap")
 SKIP = {".git", ".build", "build", "DerivedData", "Pods", "Carthage", "node_modules",
         "SourcePackages", "checkouts"}
 HAPTIC = {"HapticTransient": "tap", "HapticContinuous": "hold"}
+
+def is_done(name):
+    return bool(since) and name in times and times[name] <= when(since)
 
 def find(name):
     hits = []
@@ -120,6 +140,8 @@ def count(items):
 failed = False
 not_in_a_file = []
 for name in sorted(values.get("haptics", {})):
+    if is_done(name):
+        continue
     items = sorted(values["haptics"][name], key=lambda item: item["time"])
     if from_files is not None and name not in from_files:
         if name in changed:
@@ -152,10 +174,15 @@ for name in sorted(values.get("haptics", {})):
     if old_shapes == [shape_of(item) for item in items]:
         print(f"{shown}: has these values already")
         continue
+    if name not in times and not force:
+        print(f"{shown}: the tuner in the app is too old to say when you saved {name}. Not written. "
+              "Update TuneHaptics in the app, run it, and tap Save again.")
+        failed = True
+        continue
     file_time = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
-    if file_time > saved_at and not force:
-        print(f"{shown}: the file changed after you tapped Save. Not written. "
-              "Tap Save again, or run this with FORCE=1 to write over it.")
+    if not force and file_time > times[name] and wrote.get(os.path.realpath(path)) != mark(text):
+        print(f"{shown}: the file changed after you saved {name}. Not written. "
+              f"To write over it, tap Save on {name} again, or run this with FORCE=1.")
         failed = True
         continue
     if [one[0] for one in old_shapes] == [item["kind"] for item in items]:
@@ -173,17 +200,21 @@ for name in sorted(values.get("haptics", {})):
         out = json.dumps(ahap)
     else:
         out = json.dumps(ahap, indent=indent.group(1) if indent else 2)
+    out += "\n" if text.endswith("\n") else ""
     with open(path, "w") as file:
-        file.write(out + ("\n" if text.endswith("\n") else ""))
+        file.write(out)
+    wrote[os.path.realpath(path)] = mark(out)
+    with open(wrote_path, "w") as file:
+        json.dump(wrote, file)
     print(f"Wrote {shown}: {count(items)}")
 
 for name in sorted(values.get("system", {})):
-    if name in changed:
+    if name in changed and not is_done(name):
         pick = values["system"][name]
         strength = f", strength {number(pick.get('intensity', 1))}" if pick["kind"].startswith("impact") else ""
         not_in_a_file.append(f"  {name} (system haptic): {pick['kind']}{strength}")
 for name in sorted(values.get("numbers", {})):
-    if name in changed:
+    if name in changed and not is_done(name):
         not_in_a_file.append(f"  {name} (number): {number(values['numbers'][name])}")
 if not_in_a_file:
     print("Saved, and not in an .ahap file. Change these in your Swift code, or give them to your coding AI:")
@@ -202,7 +233,7 @@ saved_at() {
 # What pull-values.sh said, without the lines about its own copy.
 notes() {
   grep -v -e "^Copied from .*: $VALUES\$" -e "^Save tapped .* For the next wait" -e "^No new Save" \
-    -e "^Changed and saved:" -e "^Changed and NOT saved" "$NOTES" || true
+    -e "^Changed and saved:" -e "^Saved since AFTER" -e "^Changed and NOT saved" "$NOTES" || true
 }
 
 if [ -z "${WATCH:-}" ]; then
@@ -226,6 +257,7 @@ while :; do
     notes
     write || true
     AFTER="$(saved_at)"
+    SINCE="$AFTER"
     echo "Waiting for the next Save."
   elif [ "$STATUS" -eq 2 ]; then
     # no Save in this wait: say only why, when the iPhone is not in reach

@@ -43,7 +43,7 @@ Where to look: `PostsApp/PostsApp.swift` says what to tune. `PostsApp/Haptic.swi
 
 ## UI tests
 
-Eight tests with real touches, on a Simulator: a take on the pad, a system haptic plus a number, the live button in the sheet, Close in the count-in, a sheet that closes in the count-in, a change that stays with no Save, and the Timeline's marks.
+Nine tests with real touches, on a Simulator: a take on the pad, a system haptic plus a number, the live button in the sheet, Close in the count-in, a sheet that closes in the count-in, a change that stays with no Save, Copy prompt, and the Timeline's marks.
 
 ```sh
 xcodebuild test -project Posts.xcodeproj -scheme Posts -destination 'platform=iOS Simulator,name=iPhone 17 Pro'

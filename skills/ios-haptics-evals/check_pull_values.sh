@@ -42,7 +42,7 @@ devices() {  # devices <phone JSON, with commas>
   printf '{"result":{"devices":[%s]}}' "$1" > "$work/devices.json"
 }
 values() {  # values <where> [saved at] : a saved file that names where it is from
-  printf '{"app":"%s","wroteAt":"2026-01-01T00:00:00Z","saved":{"at":"%s","changed":["like"],"values":{}},"draft":{},"unsaved":["bookmark"]}' "$1" "${2:-2026-01-01T00:00:00Z}"
+  printf '{"app":"%s","wroteAt":"2026-01-01T00:00:00Z","saved":{"at":"%s","times":{"like":"%s","sent":"2025-01-01T00:00:00.000Z"},"changed":["like","sent"],"values":{}},"draft":{},"unsaved":["bookmark"]}' "$1" "${2:-2026-01-01T00:00:00Z}" "${2:-2026-01-01T00:00:00Z}"
 }
 values simulator > "$work/sim/Documents/tune-haptics.json"
 
@@ -74,14 +74,24 @@ expect pass "Xcode knows no iPhone: the Simulator" "Copied from the Simulator"
 devices "$(phone A "Old iPhone" 2026-01-01T00:00:00Z),$(phone B "New iPhone" 2026-02-01T00:00:00Z)"
 expect fail "iPhones known, none in reach: stop" "No copy."
 values A > "$work/phone-A.json"; values B > "$work/phone-B.json"
-expect pass "two iPhones: the last connection, and the other one is named" "Old iPhone: DEVICE=A"
-from "two iPhones: values from the last connection" B
+expect pass "two iPhones with the same Save time: the other one is named" "DEVICE=A"
+from "two iPhones with the same Save time: values from the last connection" B
+values A 2026-01-01T00:05:00.000Z > "$work/phone-A.json"
+expect pass "two iPhones: the newest Save, not the last connection" "New iPhone: an older Save"
+from "two iPhones: values from the newest Save" A
+printf '{"app":"B","wroteAt":"2026-03-01T00:00:00Z","draft":{},"unsaved":["like"]}' > "$work/phone-B.json"
+expect pass "two iPhones: one has no Save" "New iPhone: no Save on it"
+from "two iPhones: values from the one with a Save" A
+rm "$work/phone-B.json"
+expect pass "two iPhones: one is not in reach, and it says so" "New iPhone: could not read it"
+values A > "$work/phone-A.json"; values B > "$work/phone-B.json"
 expect pass "DEVICE picks the other iPhone" "Copied from A" DEVICE=A
 from "DEVICE: values from that iPhone" A
 expect fail "DEVICE not in reach: stop, no other iPhone in its place" "No copy." DEVICE=C
 
 # What the file says
 expect pass "the changed names" "Changed and saved: like" DEVICE=A
+expect pass "with AFTER: only the names saved since" "write only these: like" DEVICE=A AFTER=2025-06-01T00:00:00Z
 expect pass "the names that wait for Save" "NOT saved, do not write these: bookmark" DEVICE=A
 printf '{"app":"A","draft":{},"unsaved":["like"]}' > "$work/phone-A.json"
 expect pass "no Save yet" "Save is NOT tapped yet" DEVICE=A
@@ -91,6 +101,11 @@ values A > "$work/phone-A.json"
 expect fail "WAIT: an old Save is not new" "No new Save in 1 s" WAIT=1 EVERY=1
 expect pass "WAIT with AFTER: a Save made while the AI worked" "AFTER=2026-01-01T00:00:00Z" WAIT=1 EVERY=1 AFTER=2025-12-31T23:59:59Z
 expect fail "WAIT with AFTER: the same Save does not come twice" "No new Save" WAIT=1 EVERY=1 AFTER=2026-01-01T00:00:00Z
+values A 2026-01-01T00:00:00.700Z > "$work/phone-A.json"
+expect pass "WAIT with AFTER: a second Save in the same second" "AFTER=2026-01-01T00:00:00.700Z" WAIT=1 EVERY=1 AFTER=2026-01-01T00:00:00.200Z
+values A 2026-01-01T00:00:09.000Z > "$work/phone-A.json"; values B 2026-01-01T00:00:05.000Z > "$work/phone-B.json"
+expect pass "WAIT: two iPhones with a new Save: the newest" "Copied from Old iPhone" WAIT=1 EVERY=1 AFTER=2026-01-01T00:00:01Z
+values A > "$work/phone-A.json"; values B > "$work/phone-B.json"
 ( sleep 2; values A 2099-01-01T00:00:00Z > "$work/new"; mv "$work/new" "$work/phone-A.json" ) &
 expect pass "WAIT: Save on the iPhone that connected first" "Copied from Old iPhone" WAIT=20 EVERY=1
 from "WAIT: values from the iPhone with the new Save" A

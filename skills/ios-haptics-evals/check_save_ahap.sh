@@ -57,14 +57,16 @@ AHAP
   touch -t 202601010000 "$work/app/Haptics/like.ahap"
 }
 
-# phone <saved at> <changed, JSON list> <haptics, JSON> [system, JSON] [numbers, JSON] [ahap, JSON list]
+# phone <saved at> <changed, JSON list> <haptics, JSON> [system, JSON] [numbers, JSON] [ahap, JSON list] [times, JSON]
 phone() {
-  local system="${4:-}" numbers="${5:-}" ahap="${6:-}"
+  local system="${4:-}" numbers="${5:-}" ahap="${6:-}" times="${7:-}"
   [ -n "$system" ] || system='{}'
   [ -n "$numbers" ] || numbers='{}'
   [ -n "$ahap" ] || ahap='["like"]'
-  printf '{"app":"com.example.app","ahap":%s,"wroteAt":"%s","saved":{"at":"%s","changed":%s,"values":{"haptics":%s,"system":%s,"numbers":%s}},"draft":{},"unsaved":[]}' \
-    "$ahap" "$1" "$1" "$2" "$3" "$system" "$numbers" > "$work/phone.json"
+  # with no times, every name has the time of the last Save
+  [ -n "$times" ] || times=$(python3 -I -c 'import json, sys; print(json.dumps({n: sys.argv[1] for t in sys.argv[2:] for n in json.loads(t)}))' "$1" "$3" "$system" "$numbers")
+  printf '{"app":"com.example.app","ahap":%s,"wroteAt":"%s","saved":{"at":"%s","times":%s,"changed":%s,"values":{"haptics":%s,"system":%s,"numbers":%s}},"draft":{},"unsaved":[]}' \
+    "$ahap" "$1" "$1" "$times" "$2" "$3" "$system" "$numbers" > "$work/phone.json"
 }
 tap() { printf '{"kind":"tap","time":%s,"duration":0,"intensity":%s,"sharpness":%s}' "$1" "$2" "$3"; }
 hold() { printf '{"kind":"hold","time":%s,"duration":%s,"intensity":%s,"sharpness":%s}' "$1" "$2" "$3" "$4"; }
@@ -113,9 +115,38 @@ file "the same taps and holds: new values" '[e["Time"] for e in haptics] == [0, 
 file "the same taps and holds: an event keeps its other parameters" 'values(haptics[2])["AttackTime"] == 0.01'
 
 project; phone 2000-01-01T00:00:00Z '["like"]' "$take"
-expect fail "the file changed after Save: not written" "the file changed after you tapped Save"
+expect fail "the file changed after Save: not written" "the file changed after you saved like"
 file "the file changed after Save: the file is as it was" 'len(haptics) == 3 and haptics[2]["EventType"] == "HapticContinuous"'
 expect pass "FORCE writes over it" "Wrote Haptics/like.ahap" FORCE=1
+
+# like was saved, then the file was changed on the Mac, then another haptic was saved
+project; phone 2099-01-01T00:00:00.000Z '["like","bookmark"]' "$take" '{"bookmark":{"kind":"success","intensity":1}}' "" "" '{"like":"2020-01-01T00:00:00.000Z","bookmark":"2099-01-01T00:00:00.000Z"}'
+expect fail "a later Save of another haptic: like is not written over" "the file changed after you saved like"
+file "a later Save of another haptic: the Mac's change stays" 'len(haptics) == 3 and values(haptics[0])["HapticIntensity"] == 0.6'
+expect pass "with AFTER: only what was saved since" "bookmark (system haptic): success" AFTER=2098-01-01T00:00:00Z
+file "with AFTER: like stays" 'len(haptics) == 3'
+
+project; phone 2099-01-01T00:00:00Z '["like"]' "$take" "" "" "" '{}'
+expect fail "an old tuner with no Save times: not written" "Update TuneHaptics in the app"
+file "an old tuner with no Save times: the file is as it was" 'len(haptics) == 3'
+
+# WATCH: one Save, then another half a second later, before the script wrote the first one.
+project; phone 2098-01-01T00:00:00.200Z '["like"]' "$same_kinds"
+env PATH="$work/bin:$PATH" FAKE="$work" WATCH=1 WAIT=2 EVERY=1 bash "$save" com.example.app "$work/app" > "$work/watch.log" 2>&1 &
+watch=$!
+sleep 4
+# the file is newer than any Save now, but it is what the script wrote
+touch -t 209912310000 "$work/app/Haptics/like.ahap"
+phone 2098-01-01T00:00:00.700Z '["like"]' "$take"
+sleep 4
+file "WATCH: a second Save in the same second is written" 'len(haptics) == 3 and haptics[2]["Time"] == 1.34'
+# now the person changes it on the Mac, and saves another haptic
+sed 's/0\.55/0.83/' "$work/app/Haptics/like.ahap" > "$work/edit"; cat "$work/edit" > "$work/app/Haptics/like.ahap"
+phone 2099-01-01T00:00:00.000Z '["like","bookmark"]' "$take" '{"bookmark":{"kind":"success","intensity":1}}' "" "" '{"like":"2098-01-01T00:00:00.700Z","bookmark":"2099-01-01T00:00:00.000Z"}'
+sleep 4
+kill "$watch" 2>/dev/null; wait "$watch" 2>/dev/null
+file "WATCH: a Save of another haptic keeps the Mac's change" 'values(haptics[0])["HapticIntensity"] == 0.83'
+if grep -q "bookmark (system haptic): success" "$work/watch.log"; then echo "ok    WATCH: it names the other haptic"; else echo "WRONG WATCH: it does not name the other haptic"; cat "$work/watch.log"; failures=$((failures + 1)); fi
 
 project; mkdir -p "$work/app/Old"; cp "$work/app/Haptics/like.ahap" "$work/app/Old/like.ahap"
 phone 2099-01-01T00:00:00Z '["like"]' "$take"
@@ -132,6 +163,6 @@ expect pass "a pattern in Swift code is named" "knock (pattern in Swift code): 1
 printf '{"app":"com.example.app","draft":{},"unsaved":["like"]}' > "$work/phone.json"
 expect fail "no Save yet: stop" "Save is not tapped yet"
 rm "$work/phone.json"
-expect fail "the iPhone is not in reach: stop" "Could not reach Test iPhone"
+expect fail "the iPhone is not in reach: stop" "Could not read the tuner's file on Test iPhone"
 
 if [ "$failures" -eq 0 ]; then echo "Save: the right .ahap file, and the rest of it stays"; else echo "$failures save checks are wrong."; exit 1; fi
