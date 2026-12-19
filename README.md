@@ -119,7 +119,15 @@ Three skills for AI coding tools. Each one does one haptic job in an iOS app. Th
 | [`add-ios-haptics`](skills/add-ios-haptics) | Adds or changes the haptic for one moment: decides if it earns one, picks the system feedback, and wires it in Swift. |
 | [`design-haptic-pattern`](skills/design-haptic-pattern) | Writes or tunes one custom `.ahap` pattern, with the values to tune on a phone. |
 
-To use them with Claude Code, copy the three folders into your skills folder:
+To install them, run this in your project folder:
+
+```sh
+npx skills add jeremielim/tune-haptics
+```
+
+It asks which skills you want and which AI tools get them. It needs Node.js.
+
+With no Node.js, clone this repo and copy the three folders. For Claude Code:
 
 ```sh
 cp -R skills/review-ios-haptics skills/add-ios-haptics skills/design-haptic-pattern ~/.claude/skills/
