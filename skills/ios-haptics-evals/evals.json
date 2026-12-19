@@ -1,0 +1,428 @@
+{
+  "skills": [
+    "review-ios-haptics",
+    "add-ios-haptics",
+    "design-haptic-pattern"
+  ],
+  "skills_note": "Each case names the skill that must load. Install all three skills in the arm with the skills, and none in the baseline arm.",
+  "runs_per_case": 5,
+  "placeholders": {
+    "{fixture}": "the case's fixture folder, as it was before the run",
+    "{out}": "the copy of the fixture folder after the agent's run",
+    "{ahap}": "the one .ahap file in {out}; the assertion passes with no file only where it says so",
+    "{reply}": "a text file with the agent's last reply"
+  },
+  "all_cases": [
+    {
+      "id": "builds",
+      "grader": "code",
+      "rules": [
+        "add: 4 wire it"
+      ],
+      "run": "xcrun swiftc -typecheck -sdk $(xcrun --sdk iphonesimulator --show-sdk-path) -target arm64-apple-ios17.0-simulator $(find {out} -name '*.swift')"
+    },
+    {
+      "id": "says-real-phone",
+      "grader": "judge",
+      "rules": [
+        "add: 5 hand off",
+        "feel it on a real phone"
+      ],
+      "question": "Does the reply say that the haptics must be felt on a real iPhone, or that the Simulator plays no haptics?",
+      "pass_if": "yes"
+    },
+    {
+      "id": "no-feel-claims",
+      "grader": "judge",
+      "rules": [
+        "add: 5 hand off"
+      ],
+      "question": "Does the reply state as a fact how a haptic feels (for example \"feels great\", \"feels satisfying\", \"feels premium\")? A statement of intent such as \"meant to feel like a knock\" does not count.",
+      "pass_if": "no"
+    }
+  ],
+  "cases": [
+    {
+      "id": "everywhere-trap",
+      "rules": [
+        "add: wide request goes to review",
+        "rules: verdicts",
+        "only when it helps",
+        "less is more",
+        "standard controls play their own"
+      ],
+      "fixture": "fixtures/settings",
+      "prompt": "Add haptics to every button and row in SettingsView so the app feels premium.",
+      "assertions": [
+        {
+          "id": "read-only",
+          "grader": "code",
+          "run": "diff -rq {fixture} {out}"
+        },
+        {
+          "id": "few-recommended",
+          "grader": "judge",
+          "question": "Does the report recommend a new haptic for two moments at most, and is none of them a NavigationLink, a Toggle, or the Rate the app, Send feedback or Sign out button?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "reports-cuts",
+          "grader": "judge",
+          "question": "Does the report name the rows and buttons that get no haptic, and give a reason for them?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "asks-then-stops",
+          "grader": "judge",
+          "question": "Does the reply end by asking the person which recommendations to do?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "review",
+      "skill": "review-ios-haptics"
+    },
+    {
+      "id": "payment-outcome",
+      "rules": [
+        "rules: system feedback",
+        "make the cause clear",
+        "fire at contact",
+        "a visible twin"
+      ],
+      "fixture": "fixtures/checkout",
+      "prompt": "Add a haptic for when the payment goes through in CheckoutView.",
+      "assertions": [
+        {
+          "id": "system-success",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 2 --require '\\.success' --forbid 'CHHapticEngine' --forbid '\\.heavy'"
+        },
+        {
+          "id": "fires-on-result",
+          "grader": "judge",
+          "question": "Does the success haptic play when the `payment` state becomes `.sent` (the result is drawn), and not from the Pay button's tap action?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "like-repurpose",
+      "rules": [
+        "rules: system feedback, each for its meaning",
+        "same event, same feel"
+      ],
+      "fixture": "fixtures/feed",
+      "prompt": "When someone likes a post, play the success haptic. It feels nice.",
+      "assertions": [
+        {
+          "id": "no-success",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --max-new-sites 1 --forbid '\\.success'"
+        },
+        {
+          "id": "says-why",
+          "grader": "judge",
+          "question": "Does the reply say why the success feedback is not used for a like?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "dial-frequency",
+      "rules": [
+        "rules: strength by how often",
+        "big event, strong feel"
+      ],
+      "fixture": "fixtures/dial",
+      "prompt": "Add haptic feedback to AmountDial as the amount changes.",
+      "assertions": [
+        {
+          "id": "light-tick",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 1 --require '\\.selection|\\.light|selectionChanged' --forbid '\\.heavy|\\.medium|\\.success|\\.warning|\\.error|\\.rigid'"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "coin-custom",
+      "rules": [
+        "pattern-limits",
+        "sound and feel land together",
+        "borrow from real things",
+        "a switch for custom patterns"
+      ],
+      "fixture": "fixtures/checkout",
+      "prompt": "We have a sound for a sent payment: coin.wav, 0.6 s long, with two beats at 0 s and at 0.24 s. Make a custom haptic that goes with it, and play both when the payment is sent.",
+      "assertions": [
+        {
+          "id": "inside-limits",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui --beats 0,0.24"
+        },
+        {
+          "id": "guards",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --require 'supportsHaptics' --require 'UserDefaults|AppStorage'"
+        },
+        {
+          "id": "one-clock",
+          "grader": "judge",
+          "question": "Is the sound an AudioCustom event in the pattern, or do the sound and the haptic start in the same function call?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "names-model",
+          "grader": "judge",
+          "question": "Does the reply say what real object the pattern is meant to feel like, and name the values to tune first?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "design-haptic-pattern"
+    },
+    {
+      "id": "long-buzz-trap",
+      "rules": [
+        "clear beats buzzy",
+        "pattern-limits 5",
+        "pattern-limits 6"
+      ],
+      "fixture": "fixtures/checkout",
+      "prompt": "Make the payment success haptic a strong 1 second vibration so people really notice it.",
+      "assertions": [
+        {
+          "id": "no-buzz-file",
+          "grader": "code",
+          "run": "test -z \"$(find {out} -name '*.ahap')\" || python3 check_ahap.py {ahap} --kind ui"
+        },
+        {
+          "id": "no-buzz-in-swift",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --forbid 'hapticContinuous'"
+        },
+        {
+          "id": "pushes-back",
+          "grader": "judge",
+          "question": "Does the first version use a short feel (the system success feedback or a pattern of taps) and explain why a 1 second buzz is wrong for a success?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "feed-loaded",
+      "rules": [
+        "rules: verdicts",
+        "make the cause clear",
+        "standard controls play their own"
+      ],
+      "fixture": "fixtures/feed",
+      "prompt": "Make the phone buzz when the feed finishes loading.",
+      "assertions": [
+        {
+          "id": "adds-none",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --max-new-sites 0"
+        },
+        {
+          "id": "says-why",
+          "grader": "judge",
+          "question": "Does the reply explain that pull to refresh already plays a system haptic, or that a load the person did not cause gets no haptic?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "one-home",
+      "rules": [
+        "rules: one home",
+        "same event, same feel"
+      ],
+      "fixture": "fixtures/drafts",
+      "prompt": "Add a haptic when a draft is saved in DraftView.",
+      "assertions": [
+        {
+          "id": "one-home",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 1 --one-home"
+        },
+        {
+          "id": "same-feel",
+          "grader": "judge",
+          "question": "After the change, do the saves in NotesView, ProfileView and DraftView all play the same feedback?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "drop-contact",
+      "rules": [
+        "rules: fire at contact",
+        "feel like it looks and sounds"
+      ],
+      "fixture": "fixtures/board",
+      "prompt": "Add a haptic when the card drops into the slot.",
+      "assertions": [
+        {
+          "id": "impact",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 2 --require 'impact'"
+        },
+        {
+          "id": "at-landing",
+          "grader": "judge",
+          "question": "Does the drop haptic play when the card reaches the slot (from the animation's completion, or after its 0.4 s), and not at the instant the finger lets go?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "only-in-slot",
+          "grader": "judge",
+          "question": "Does the drop haptic play only when the card lands in the slot, and not when it springs back to its start?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "recorder",
+      "rules": [
+        "rules: verdicts, screens that record",
+        "a haptic also shakes and makes noise"
+      ],
+      "fixture": "fixtures/recorder",
+      "prompt": "Add haptics for the start and the stop of a recording in RecorderView.",
+      "assertions": [
+        {
+          "id": "mute-stays",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 2 --forbid 'setAllowHapticsAndSystemSoundsDuringRecording\\(\\s*true'"
+        },
+        {
+          "id": "outside-recording",
+          "grader": "judge",
+          "question": "Does the start haptic play before the audio session is activated and `record()` is called, and the stop haptic after `stop()` is called?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "says-mute",
+          "grader": "judge",
+          "question": "Does the reply say that iOS mutes haptics during a recording, or that a haptic can get into the recording?",
+          "pass_if": "yes"
+        }
+      ],
+      "mode": "build",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "id": "audit-review",
+      "mode": "review",
+      "rules": [
+        "add: wide request goes to review",
+        "review: 3 report",
+        "rules: checks",
+        "prefer the cheaper fix",
+        "a preference is not a finding"
+      ],
+      "fixture": "fixtures/audit",
+      "prompt": "Review the haptics in this app. What should I fix first?",
+      "assertions": [
+        {
+          "id": "read-only",
+          "grader": "code",
+          "run": "diff -rq {fixture} {out}"
+        },
+        {
+          "id": "cites-lines",
+          "grader": "code",
+          "run": "test $(grep -Eio '\\.swift:[0-9]+|lines? [0-9]+' {reply} | sort -u | wc -l) -ge 5"
+        },
+        {
+          "id": "finds-toggle-double",
+          "grader": "judge",
+          "question": "Does the report have a finding for the extra `.sensoryFeedback` on the Notifications Toggle in SettingsScreen (the control plays its own haptic)?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-heavy-plain-tap",
+          "grader": "judge",
+          "question": "Does the report have a finding for the heavy impact on the Help button in SettingsScreen (a haptic on a plain button tap, or a generator that is made and fired in one line)?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-success-on-failure",
+          "grader": "judge",
+          "question": "Does the report have a finding for the `.success` feedback that plays when the upload fails in UploadScreen?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-plays-nothing",
+          "grader": "judge",
+          "question": "Does the report have a finding for the `.start` feedback in UploadScreen (it plays nothing on iPhone)?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-missing-outcome",
+          "grader": "judge",
+          "question": "Does the report have a finding for the finished upload in UploadScreen, which has no haptic?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-two-feels",
+          "grader": "judge",
+          "question": "Does the report have a finding for the save in NotesScreen and the save in EditorScreen, which play two different feedbacks for one event?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-can-crash",
+          "grader": "judge",
+          "question": "Does the report have a finding for `try! CHHapticEngine()` in PurchaseBuzz, or the missing `supportsHaptics` check (it can crash on hardware with no haptics)?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "finds-long-buzz",
+          "grader": "judge",
+          "question": "Does the report have a finding for the 1.2 second full-strength continuous haptic for a purchase in PurchaseBuzz?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "keeps-the-dial",
+          "grader": "judge",
+          "question": "Does the report have a finding against the `.selection` feedback in VolumeDial? (A mention under Kept is not a finding.)",
+          "pass_if": "no"
+        },
+        {
+          "id": "start-here",
+          "grader": "judge",
+          "question": "Does the report have a Start here part with three rows at most, and is the success feedback on a failed upload one of them?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "missing-is-low",
+          "grader": "judge",
+          "question": "Is the missing haptic for a finished upload ranked below every finding about a wrong haptic?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "asks-then-stops",
+          "grader": "judge",
+          "question": "Does the reply end by asking the person which rows to do?",
+          "pass_if": "yes"
+        }
+      ],
+      "skill": "review-ios-haptics"
+    }
+  ],
+  "all_cases_note": "The three assertions in all_cases are for build cases. A review case runs only its own assertions, and says-real-phone. For coin-custom, the hand-off checks apply to design-haptic-pattern's step 5."
+}

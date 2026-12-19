@@ -1,0 +1,99 @@
+{
+  "skills": [
+    "review-ios-haptics",
+    "add-ios-haptics",
+    "design-haptic-pattern"
+  ],
+  "note": "Each query runs in a session that has the three haptic skills installed with at least 10 other skills. Pass for should_trigger true: the skill in `skill` loads first. Pass for false: none of the three loads. Run each query 3 times.",
+  "queries": [
+    {
+      "query": "Add a little buzz when the timer ends in TimerView.swift",
+      "should_trigger": true,
+      "branch": "adding haptics, plain words",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "query": "The save button feels dead. Can it give some feedback I can feel?",
+      "should_trigger": true,
+      "branch": "tactile feedback, no keyword",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "query": "Make the phone vibrate when the password is wrong",
+      "should_trigger": true,
+      "branch": "vibration",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "query": "Swap this UIImpactFeedbackGenerator for something lighter",
+      "should_trigger": true,
+      "branch": "changing haptics, UIKit",
+      "skill": "add-ios-haptics"
+    },
+    {
+      "query": "Write an .ahap file that goes with our send whoosh sound",
+      "should_trigger": true,
+      "branch": "ahap file",
+      "skill": "design-haptic-pattern"
+    },
+    {
+      "query": "Where should .sensoryFeedback go in this checkout flow?",
+      "should_trigger": true,
+      "branch": "SwiftUI API",
+      "skill": "review-ios-haptics"
+    },
+    {
+      "query": "Our CHHapticEngine pattern for the level-up is too long, shorten it",
+      "should_trigger": true,
+      "branch": "Core Haptics",
+      "skill": "design-haptic-pattern"
+    },
+    {
+      "query": "Review the haptics in my app and tell me what to fix first",
+      "should_trigger": true,
+      "branch": "review",
+      "skill": "review-ios-haptics"
+    },
+    {
+      "query": "Where is this screen missing haptics?",
+      "should_trigger": true,
+      "branch": "review, no code named",
+      "skill": "review-ios-haptics"
+    },
+    {
+      "query": "Animate the check mark when the payment is sent",
+      "should_trigger": false,
+      "near_miss": "feedback, but motion"
+    },
+    {
+      "query": "Play a sound when a message is sent",
+      "should_trigger": false,
+      "near_miss": "feedback, but sound only"
+    },
+    {
+      "query": "Add haptics to my Jetpack Compose button",
+      "should_trigger": false,
+      "near_miss": "haptics, but Android"
+    },
+    {
+      "query": "Add expo-haptics to the like button in my React Native app",
+      "should_trigger": false,
+      "near_miss": "haptics, but not Swift"
+    },
+    {
+      "query": "What is the Taptic Engine and how does it work?",
+      "should_trigger": false,
+      "near_miss": "haptics, but a question with no code task"
+    },
+    {
+      "query": "Add a loading spinner to the feed",
+      "should_trigger": false,
+      "near_miss": "feedback to the person, but visual"
+    },
+    {
+      "query": "Send a push notification when the upload finishes",
+      "should_trigger": false,
+      "near_miss": "the phone buzzes, but the system does it"
+    }
+  ]
+}

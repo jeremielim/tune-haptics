@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+
+# Your own signing for the example app
+Example/Signing.local.xcconfig
+
+# The values that pull-values.sh copies off the iPhone
+tune-haptics.json

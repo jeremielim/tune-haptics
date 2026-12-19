@@ -1,0 +1,10 @@
+// Signing for the example app.
+// To run it on your iPhone, make a file Signing.local.xcconfig next to this one with your
+// own two lines. Git does not keep that file.
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   POSTS_BUNDLE_ID = com.yourname.posts
+
+POSTS_BUNDLE_ID = com.example.posts
+
+#include? "Signing.local.xcconfig"
