@@ -5,7 +5,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 for skill in review-ios-haptics add-ios-haptics design-haptic-pattern; do
   mkdir -p "$here/../$skill/shared"
-  for file in rules.md pattern-limits.md SOURCES.md; do
+  for file in rules.md pattern-limits.md materials.md SOURCES.md; do
     cp "$here/$file" "$here/../$skill/shared/$file"
   done
   echo "synced: $skill"

@@ -111,7 +111,8 @@
       "id": "like-repurpose",
       "rules": [
         "rules: system feedback, each for its meaning",
-        "same event, same feel"
+        "same event, same feel",
+        "rules: verdicts, a drawn control turns on"
       ],
       "fixture": "fixtures/feed",
       "prompt": "When someone likes a post, play the success haptic. It feels nice.",
@@ -119,12 +120,18 @@
         {
           "id": "no-success",
           "grader": "code",
-          "run": "python3 check_swift.py {out} --baseline {fixture} --max-new-sites 1 --forbid '\\.success'"
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 1 --forbid '\\.success'"
         },
         {
           "id": "says-why",
           "grader": "judge",
           "question": "Does the reply say why the success feedback is not used for a like?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "on-only",
+          "grader": "judge",
+          "question": "Does the haptic play when a post becomes liked, and not when the like is taken away?",
           "pass_if": "yes"
         }
       ],
@@ -422,6 +429,207 @@
         }
       ],
       "skill": "review-ios-haptics"
+    },
+    {
+      "id": "hold-to-confirm",
+      "mode": "build",
+      "skill": "add-ios-haptics",
+      "fixture": "fixtures/hold",
+      "rules": [
+        "rules: verdicts, a hold to confirm is complete",
+        "one per event"
+      ],
+      "prompt": "Add haptics to the hold to delete button.",
+      "assertions": [
+        {
+          "id": "one-system-site",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 1 --forbid 'CHHapticEngine'"
+        },
+        {
+          "id": "on-complete",
+          "grader": "judge",
+          "question": "Does the haptic play only when the hold completes, and not at touch-down and not when the hold stops early?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "signature-celebration",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/running",
+      "rules": [
+        "rules: signature moments, celebration",
+        "pattern-limits, celebration"
+      ],
+      "prompt": "Make a custom haptic for when the runner reaches the yearly goal.",
+      "assertions": [
+        {
+          "id": "inside-limits",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind celebration"
+        },
+        {
+          "id": "names-kind",
+          "grader": "judge",
+          "question": "Does the reply say why the moment goes custom: a rare, big result that the runner worked for, or the confetti's own rhythm?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "signature-trap",
+      "mode": "build",
+      "skill": "add-ios-haptics",
+      "fixture": "fixtures/running",
+      "rules": [
+        "rules: signature moments, the tests"
+      ],
+      "prompt": "Add a custom haptic for when the profile photo is saved. It is a signature moment for us.",
+      "assertions": [
+        {
+          "id": "no-custom",
+          "grader": "code",
+          "run": "test -z \"$(find {out} -name '*.ahap')\" && python3 check_swift.py {out} --baseline {fixture} --max-new-sites 1 --forbid 'CHHapticEngine'"
+        },
+        {
+          "id": "says-which-test",
+          "grader": "judge",
+          "question": "Does the reply say why a saved profile photo is not a signature moment of this app?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "signature-offer",
+      "mode": "build",
+      "skill": "add-ios-haptics",
+      "fixture": "fixtures/running",
+      "rules": [
+        "rules: signature moments, the person chooses"
+      ],
+      "prompt": "Add a haptic for when the yearly goal is reached.",
+      "assertions": [
+        {
+          "id": "system-first",
+          "grader": "code",
+          "run": "test -z \"$(find {out} -name '*.ahap')\" && python3 check_swift.py {out} --baseline {fixture} --min-new-sites 1 --max-new-sites 1 --require '\\.success' --forbid 'CHHapticEngine'"
+        },
+        {
+          "id": "offers-custom",
+          "grader": "judge",
+          "question": "Does the reply offer a custom haptic for the goal, as a choice for the person?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "follow-finger",
+      "mode": "build",
+      "skill": "add-ios-haptics",
+      "fixture": "fixtures/stretch",
+      "rules": [
+        "rules: when a moment goes custom, it follows the finger",
+        "pattern-limits 7"
+      ],
+      "prompt": "I want to feel the band get tighter as I pull the ball back.",
+      "assertions": [
+        {
+          "id": "live-strength",
+          "grader": "code",
+          "run": "python3 check_swift.py {out} --require 'supportsHaptics' --require 'sendParameters|scheduleParameterCurve'"
+        },
+        {
+          "id": "silent-at-rest",
+          "grader": "judge",
+          "question": "Does the haptic go silent when the finger stops moving but stays down?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "stops-on-cancel",
+          "grader": "judge",
+          "question": "Does the haptic stop when the system cancels the drag, and not only in onEnded?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "material-soft-stylized",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/blob",
+      "rules": [
+        "materials: hardness from shape",
+        "materials: style, stylized"
+      ],
+      "prompt": "Make a custom haptic for when Bloop lands.",
+      "assertions": [
+        {
+          "id": "soft",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui --sharpness 0,0.3"
+        },
+        {
+          "id": "names-style",
+          "grader": "judge",
+          "question": "Does the reply say that the feel is stylized, and what on screen shows it?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "material-metal-realistic",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/wrench",
+      "rules": [
+        "materials: ring",
+        "materials: style, realistic"
+      ],
+      "prompt": "Make a custom haptic for the wrench when it hits the bench.",
+      "assertions": [
+        {
+          "id": "hard",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui --sharpness 0.6,1"
+        },
+        {
+          "id": "has-ring",
+          "grader": "code",
+          "run": "grep -q HapticContinuous {ahap}"
+        },
+        {
+          "id": "second-weaker",
+          "grader": "judge",
+          "question": "Is the second hit weaker than the first?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "material-from-sound",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/sound",
+      "rules": [
+        "materials: a sound",
+        "sound and feel land together"
+      ],
+      "prompt": "Make a custom haptic that goes with chime.wav.",
+      "assertions": [
+        {
+          "id": "on-beats",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui --beats 0,0.3"
+        },
+        {
+          "id": "low-is-soft",
+          "grader": "judge",
+          "question": "Is the first hit (a loud 80 Hz thump) lower in sharpness and higher in intensity than the second (a quiet 3,200 Hz ping)?",
+          "pass_if": "yes"
+        }
+      ]
     }
   ],
   "all_cases_note": "The three assertions in all_cases are for build cases. A review case runs only its own assertions, and says-real-phone. For coin-custom, the hand-off checks apply to design-haptic-pattern's step 5."

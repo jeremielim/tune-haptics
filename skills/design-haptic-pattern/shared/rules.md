@@ -31,8 +31,11 @@ Give each moment a **verdict** from this table. The default verdict is *none*: a
 | The outcome of a task the person started and waits for: payment, save, upload, sign-in | Haptic | It is news. The person may not look at the screen. |
 | A value moves in steps under the finger: a custom dial, a snap to a grid, a reorder slot | Haptic | The hand confirms each step, so the eye is free. |
 | A gesture crosses a line or lands: a drag drops, a card snaps to a slot, a custom swipe commits | Haptic | Real objects click when they meet. The screen has no other way to say it. |
+| A control that the app draws turns on or off: a like, a favorite, a checkbox, a switch | Haptic | A state changed under the finger. The system `Toggle` ticks here, so a drawn one feels dead without it. A like or a favorite plays when it turns on, and not when it turns off. |
+| A long press is recognized and starts something: it picks up an item, or opens a menu that the app draws | Haptic | The finger does not move, so only the feel says that the press was long enough. |
+| A hold to confirm is complete: the ring closes, the bar is full | Haptic | It tells the finger that it can let go. Play it when the hold completes. The touch-down and a hold that stops early get none. |
 | A standard control: `Toggle`, wheel `Picker`, `DatePicker` wheels, `.refreshable`, a context menu, a full-swipe action, the keyboard | None | The system plays its own haptic. A second one makes a double tap. |
-| A plain button tap, a navigation push or pop, a tab change, a sheet that opens | None | iOS plays none here. It happens hundreds of times a day, so it becomes noise. |
+| A plain button tap (it starts something, and has no on or off state), a navigation push or pop, a tab change, a sheet that opens | None | iOS plays none here. It happens hundreds of times a day, so it becomes noise. |
 | A thing that happens with no cause from the person: content loads, a banner shows, a timer ticks, a decoration animates | None | The hand cannot link the feel to a cause, so it reads as a fault. |
 | A screen that records with the camera or the microphone | None while it records | The motor shakes the lens and gets into the sound. iOS mutes haptics during audio capture by default. |
 
@@ -52,6 +55,9 @@ A system feedback is the first choice for every kept moment. People know these f
 | A task failed | `.error` | `.error` |
 | A value moved one step | `.selection` | `UISelectionFeedbackGenerator` |
 | Two things met, landed or snapped | `.impact(weight:)` or `.impact(flexibility:)` | `UIImpactFeedbackGenerator(style:)` |
+| A control that the app draws turned on or off | `.impact(weight: .light)` | `UIImpactFeedbackGenerator(style: .light)` |
+| A long press was recognized | `.impact(weight: .medium)` | `UIImpactFeedbackGenerator(style: .medium)` |
+| A hold to confirm is complete | The outcome's row when the result shows at once. Else `.impact(weight: .medium)`, and the outcome's row when the result shows. | The same |
 | A dragged item lined up with a guide | `.alignment` | `UICanvasFeedbackGenerator` `alignmentOccurred(at:)` (iOS 17.5) |
 | A drawn path closed | `.pathComplete` (iOS 17.5) | `UICanvasFeedbackGenerator` `pathCompleted(at:)` (iOS 17.5) |
 
@@ -77,8 +83,26 @@ A failure feels stronger than a success, and a press feels stronger than a relea
 A moment gets a custom Core Haptics pattern only for one of these reasons. State the reason.
 
 - It has its own sound or animation with a rhythm, and one system feedback cannot follow that rhythm.
-- It is a signature moment of the product that happens a few times a session at most.
-- It is a texture or a continuous feel that follows the finger.
+- It is a **signature moment** (below), and the person said yes to a custom haptic for it.
+- It follows the finger, and its strength changes all the time: a stretch, a scrape, a pull on a bow. Ticks that follow the finger are steps, so try `.impact(weight: .light, intensity: 0.4)` first.
+
+### Signature moments
+
+A signature moment is where the product has a feel of its own. It is one of these three kinds:
+
+| Kind | The moment | Examples |
+| --- | --- | --- |
+| **Core task** | The most important task that people open the app to do, when it succeeds | A ride is booked. A workout is logged. |
+| **Value** | The thing that only this product does, when the person sees it work | A song is recognized. A sketch turns into a 3D model. |
+| **Celebration** | A big, rare result that the person worked for | A yearly goal is reached. A level is won. A streak gets to 100 days. |
+
+It must also pass each of these tests:
+
+- **Evidence.** Name the kind, and the line that shows it: the README, the onboarding, the App Store text, or the person's own words about what the app is for. "It is important" is not evidence. A save, a sign-in or a settings change is a signature moment only when it is what the app is for.
+- **Rare.** It happens a few times a session at most. A core task that happens more often (a message sent in a chat app) keeps its system feedback.
+- **One pattern for each kind.** An app has three signature patterns at most. All celebrations share one.
+
+A signature feel is a brand choice, so the person makes it. When they did not ask for a custom haptic, wire the system feedback, and offer the custom one in one line of your report or hand-off. When they asked for one and the moment fails a test, say which test, and use the system feedback.
 
 ## Wiring
 
@@ -103,6 +127,7 @@ Search the scope for each row. When you add or change code, fix what you find in
 | `.success`, `.warning` or `.error` on a trigger that is not the outcome of a task | Use `.selection` or `.impact`, or remove it. |
 | A feedback kind named in more than one file | Move the sites into the home. |
 | `CHHapticEngine(` in a file with no `supportsHaptics` | Use a player that checks `supportsHaptics` first. |
+| A haptic that follows the finger and stops only in `onEnded` | A canceled gesture never calls `onEnded`, and the motor runs on. Stop from a `@GestureState` that resets, or from `.cancelled` in UIKit. |
 | `setAllowHapticsAndSystemSoundsDuringRecording(true)` | Remove it, unless the person asked for haptics in the recording. |
 | An `.ahap` file or a Swift pattern for a UI moment | Check it against [`pattern-limits.md`](pattern-limits.md). |
 

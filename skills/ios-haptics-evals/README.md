@@ -4,7 +4,7 @@ These files test the three haptic skills: [`review-ios-haptics`](../review-ios-h
 
 The small run on 2026-11-30 tested the old single `ios-haptics` skill, before the split into three. Its result does not apply to the three skills.
 
-One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). The other 6 cases, the trigger evals and the feel test have not been run.
+One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. The other cases, the trigger evals and the feel test have not been run.
 
 ## What an eval can and cannot tell you
 

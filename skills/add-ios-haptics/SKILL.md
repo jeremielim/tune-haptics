@@ -38,6 +38,8 @@ A moment goes custom only for a reason in "When a moment goes custom". State the
 
 Only for a moment marked custom. Write the `.ahap` file with the `design-haptic-pattern` skill. Then come back to step 4 to play it.
 
+A feel that follows the finger has no `.ahap` file, because its strength comes from the drag. Go to step 4 and use "A feel that follows the finger" in `ios-apis.md`.
+
 ## 4. Wire it
 
 Follow "Wiring" in `rules.md`. Read [`ios-apis.md`](ios-apis.md) for the code: the home, the SwiftUI and UIKit calls, and the Core Haptics player.

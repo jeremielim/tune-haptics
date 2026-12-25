@@ -11,9 +11,9 @@ Read [`shared/pattern-limits.md`](shared/pattern-limits.md) first. It has the li
 
 ## 0. Does it need a custom pattern?
 
-Read "When a moment goes custom" in [`shared/rules.md`](shared/rules.md). If the moment has none of those reasons, a system feedback is better: say which one ("System feedback" in `rules.md`), and do not write the pattern. A request to tune a pattern that already exists, or a call from `add-ios-haptics`, skips this step.
+Read "When a moment goes custom" in [`shared/rules.md`](shared/rules.md). If the moment has none of those reasons, a system feedback is better: say which one ("System feedback" in `rules.md`), and do not write the pattern. A feel that follows the finger with a strength that changes all the time is code, not a file: use `add-ios-haptics`. A request to tune a pattern that already exists, or a call from `add-ios-haptics`, skips this step.
 
-## 1. Name the real object
+## 1. Name the object, its material and its style
 
 Before any number, write one line: "This is meant to feel like ___." Fill it with a real object or action. People already know how a switch or a knock feels, so a pattern with a model is easy to read. A pattern with no model reads as a fault.
 
@@ -30,10 +30,9 @@ Before any number, write one line: "This is meant to feel like ___." Fill it wit
 
 The one-tap rows are for textures and for game content only (see "Keep the app's patterns apart" in `pattern-limits.md`).
 
-If the object is not in the table, choose the nearest row and move the values with these two dials:
+Then look at the thing on screen, and listen to its sound if it has one. Read [`shared/materials.md`](shared/materials.md): it turns the look, the motion, the sound or the drag into values, and bends them to the app's style. The feel must match what the person sees and hears, so a round, soft shape does not click. The table gives the rhythm and a first value. When the table and the material disagree, use the material.
 
-- **Intensity** is how strong. A big, heavy or fast thing gets more.
-- **Sharpness** is how crisp. A small, hard thing is 0.7 or more (a click). A soft or heavy thing is 0.3 or less (a thud).
+**Done when** you can write one line with the object, its dials and the style: "A rubber ball that lands: soft, medium force, no ring. Stylized."
 
 ## 2. Pick a rhythm that is free
 
@@ -43,7 +42,7 @@ Read the app's haptic home and its `.ahap` files. List their rhythms as in "Keep
 
 Put one tap on each strong beat of the sound, at the same time as the beat. The feel keeps the sound's tempo. It does not trace the sound's waveform: Apple's own payment haptic is two plain taps under a longer chime.
 
-Ask for the beat times if you do not have them. Do not guess them from a file name.
+Measure the beat times, the loudness and the pitch from the sound file ("Read the dials from the media" in `materials.md`). With no file, ask for them.
 
 To keep the sound and the feel together, put the sound in the pattern as an `AudioCustom` event, at the same `Time` as its tap. The engine then times both. The sound file goes in the app bundle:
 
@@ -98,7 +97,7 @@ If the person asked to feel or polish a pattern that is already in the app, in a
 
 Else, end your reply with a note for the person:
 
-1. **The file**, its "meant to feel like" line, and the reason it is custom.
+1. **The file**, its "meant to feel like" line, and the reason it is custom. Name the style and what on screen shows it, so the person can ask for a more realistic or a more stylized one.
 2. **Tune first.** The two or three values to change first, and which way: "if it feels like one buzz, move the second tap later". Then offer to tune it by feel inside the app: the tuner in [`shared/tuner/tuner.md`](shared/tuner/tuner.md) adds a pad and a timeline to the app for a while, and writes the result back into the file. It can hold several patterns at once, and the system haptics and numbers around them. A person can also open the `.ahap` file in an editor on the phone, such as hapcha.
 3. **Feel it.** The Simulator plays no haptics. The pattern needs a real iPhone, in the real flow of the app, with the sound on.
 4. **Not checked.** You did not feel anything. Say what the pattern is *meant* to feel like. Do not state how it feels as a fact.

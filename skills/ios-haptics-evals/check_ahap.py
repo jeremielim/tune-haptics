@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Checks an .ahap file against the limits in ios-haptics-shared/pattern-limits.md.
 
-    python3 check_ahap.py Pattern.ahap [--kind ui|alert|texture]
+    python3 check_ahap.py Pattern.ahap [--kind ui|alert|texture|celebration]
                           [--beats 0,0.18] [--differs-from Other.ahap]
+                          [--sharpness 0,0.4]
 
 Prints one line for each limit, then exits 0 when all pass and 1 when one fails.
 The limit numbers are the row numbers in pattern-limits.md.
@@ -12,6 +13,8 @@ import json
 import sys
 
 MAX_UI_LENGTH = 0.5        # limit 1
+MAX_CELEBRATION_LENGTH = 1.5   # a celebration may be longer than a UI moment
+MAX_CELEBRATION_EVENTS = 8
 MIN_TAP_GAP = 0.10         # limit 2
 MAX_UI_EVENTS = 4          # limit 3
 MIN_INTENSITY_STEP = 0.25  # limit 4
@@ -85,7 +88,7 @@ def has_ramp(hold, curves):
     return False
 
 
-def check(path, kind, beats, other):
+def check(path, kind, beats, other, sharpness=None):
     data, events, curves = load(path)
     results = []
 
@@ -105,16 +108,20 @@ def check(path, kind, beats, other):
         + (f", values out of 0 to 1: {out_of_range}" if out_of_range else ""))
 
     length = max((e["time"] + e["duration"] for e in haptic), default=0)
-    if kind == "ui":
-        add("limit 1: length", length <= MAX_UI_LENGTH + EPSILON, f"{length:.2f} s, limit {MAX_UI_LENGTH} s")
+    max_length, max_events = {
+        "ui": (MAX_UI_LENGTH, MAX_UI_EVENTS),
+        "celebration": (MAX_CELEBRATION_LENGTH, MAX_CELEBRATION_EVENTS),
+    }.get(kind, (None, None))
+    if max_length is not None:
+        add("limit 1: length", length <= max_length + EPSILON, f"{length:.2f} s, limit {max_length} s")
 
     if kind != "texture":
         gaps = [b["time"] - a["time"] for a, b in zip(taps, taps[1:])]
         short = [round(g, 3) for g in gaps if g < MIN_TAP_GAP - EPSILON]
         add("limit 2: tap gaps", not short, f"gaps under {MIN_TAP_GAP} s: {short}" if short else "all gaps are long enough")
 
-    if kind == "ui":
-        add("limit 3: event count", len(haptic) <= MAX_UI_EVENTS, f"{len(haptic)} events, limit {MAX_UI_EVENTS}")
+    if max_events is not None:
+        add("limit 3: event count", len(haptic) <= max_events, f"{len(haptic)} events, limit {max_events}")
 
     levels = sorted({e["intensity"] for e in taps if e["intensity"] is not None})
     close = [(a, b) for a, b in zip(levels, levels[1:]) if b - a < MIN_INTENSITY_STEP - EPSILON]
@@ -122,7 +129,7 @@ def check(path, kind, beats, other):
         add("limit 4: intensity steps", not close,
             f"steps under {MIN_INTENSITY_STEP}: {close}" if close else f"levels {levels}")
 
-    if kind == "ui":
+    if max_length is not None:
         long_holds = [e["duration"] for e in holds if e["duration"] > MAX_UI_HOLD + EPSILON]
         add("limit 5: hold length", not long_holds,
             f"holds over {MAX_UI_HOLD} s: {long_holds}" if long_holds else "no long hold")
@@ -142,6 +149,12 @@ def check(path, kind, beats, other):
         missed = [b for b in beats if not any(abs(b - s) <= BEAT_TOLERANCE for s in starts)]
         add("on the beats", not missed, f"no event at {missed}" if missed else f"an event on each of {beats}")
 
+    if sharpness:
+        low, high = sharpness
+        wrong = [e["sharpness"] for e in taps if not low - EPSILON <= (e["sharpness"] or 0) <= high + EPSILON]
+        add("sharpness of the taps", bool(taps) and not wrong,
+            f"outside {low} to {high}: {wrong}" if wrong else f"all in {low} to {high}")
+
     if other:
         _, other_events, _ = load(other)
         add("rhythm differs", not same_rhythm(events, other_events),
@@ -153,13 +166,15 @@ def check(path, kind, beats, other):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("file")
-    parser.add_argument("--kind", choices=["ui", "alert", "texture"], default="ui")
+    parser.add_argument("--kind", choices=["ui", "alert", "texture", "celebration"], default="ui")
     parser.add_argument("--beats", help="times of the sound's beats in seconds, with commas: 0,0.18")
     parser.add_argument("--differs-from", dest="other", help="another .ahap file that must have a different rhythm")
+    parser.add_argument("--sharpness", help="the range that each tap's sharpness must be in: 0,0.4")
     args = parser.parse_args()
+    sharpness = [float(v) for v in args.sharpness.split(",")] if args.sharpness else None
     beats = [float(b) for b in args.beats.split(",")] if args.beats else []
     try:
-        results = check(args.file, args.kind, beats, args.other)
+        results = check(args.file, args.kind, beats, args.other, sharpness)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"FAIL  valid file: cannot read {args.file}: {error}")
         return 1

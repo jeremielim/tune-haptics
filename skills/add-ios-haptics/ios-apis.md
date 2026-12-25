@@ -183,6 +183,12 @@ final class PatternPlayer {
         try? startedEngine().playPattern(from: url)
     }
 
+    /// A player for a pattern that the app changes while it plays. Nil when haptics are off or not supported.
+    func livePlayer(for pattern: CHHapticPattern) -> CHHapticAdvancedPatternPlayer? {
+        guard supported, enabled else { return nil }
+        return try? startedEngine().makeAdvancedPlayer(with: pattern)
+    }
+
     private func startedEngine() throws -> CHHapticEngine {
         if let engine {
             try engine.start()
@@ -206,6 +212,96 @@ final class PatternPlayer {
 ```
 
 To add a custom pattern, add the event to the home, return `nil` from `feedback` and return the file name from `patternName`. The `.haptic` modifier then plays the pattern through this player, and plays no system feedback for that event. Give the event a custom pattern only for one of the reasons in "When a moment goes custom" in [`shared/rules.md`](shared/rules.md). Write the reason in a comment.
+
+## A feel that follows the finger
+
+For a moment that is custom because its strength changes with the drag. One quiet hold plays for the whole drag, and the drag changes its strength. For ticks, use the home and a step count as the trigger: `.haptic(.grainPassed, trigger: Int(offset / 12))`.
+
+Take the sharpness from the surface ("The four dials" in [`shared/materials.md`](shared/materials.md)). Keep the feels in the home file, next to `Haptic`, so the person tunes the numbers in one place.
+
+```swift
+/// A hold whose strength follows a drag. Silent while the finger rests.
+@MainActor
+final class FingerFeel {
+    /// Meant to feel like a rubber band that gets tight.
+    static let cardStretch = FingerFeel(top: 0.4, sharpness: 0.2)
+
+    private let top: Float
+    private let sharpness: Float
+    private var player: CHHapticAdvancedPatternPlayer?
+    private var rest: Task<Void, Never>?
+
+    /// `top` is the strongest it gets. Keep it at 0.4 or less.
+    init(top: Float, sharpness: Float) {
+        self.top = top
+        self.sharpness = sharpness
+    }
+
+    /// Call at drag start. It plays nothing that a person feels until `moved`.
+    func began() {
+        ended()
+        let hold = CHHapticEvent(
+            eventType: .hapticContinuous,
+            parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: top),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+            ],
+            relativeTime: 0, duration: 30)
+        guard let pattern = try? CHHapticPattern(events: [hold], parameters: [Self.strength(0)]),
+              let player = PatternPlayer.shared.livePlayer(for: pattern) else { return }
+        player.loopEnabled = true   // a drag can last longer than the hold
+        try? player.start(atTime: CHHapticTimeImmediate)
+        self.player = player
+    }
+
+    /// Call for each move. `amount` is 0 to 1: how far, or how fast.
+    func moved(_ amount: Double) {
+        guard let player else { return }
+        let amount = Float(min(1, max(0, amount)))
+        try? player.sendParameters([Self.strength(amount)], atTime: CHHapticTimeImmediate)
+        // A finger that rests sends no moves, so the feel must stop itself.
+        rest?.cancel()
+        rest = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.1))
+            guard !Task.isCancelled else { return }
+            try? self?.player?.sendParameters([Self.strength(0)], atTime: CHHapticTimeImmediate)
+        }
+    }
+
+    /// Call when the drag ends or is canceled, and when the view goes away.
+    func ended() {
+        rest?.cancel()
+        try? player?.stop(atTime: CHHapticTimeImmediate)
+        player = nil
+    }
+
+    /// Multiplies the hold's own intensity, so 1 is `top` and 0 is silent.
+    private static func strength(_ value: Float) -> CHHapticDynamicParameter {
+        CHHapticDynamicParameter(parameterID: .hapticIntensityControl, value: value, relativeTime: 0)
+    }
+}
+```
+
+`@GestureState` goes back to its first value when a drag ends and also when the system cancels it. `onEnded` runs only for the first, so start and stop the feel from the state:
+
+```swift
+struct StretchCard: View {
+    @GestureState private var pull: CGFloat?
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .scaleEffect(y: 1 + min(200, max(0, pull ?? 0)) / 800, anchor: .top)   // the visible twin
+            .gesture(DragGesture().updating($pull) { value, pull, _ in pull = value.translation.height })
+            .onChange(of: pull) { old, new in
+                if old == nil { FingerFeel.cardStretch.began() }
+                if let new { FingerFeel.cardStretch.moved(new / 200) } else { FingerFeel.cardStretch.ended() }
+            }
+            .onDisappear { FingerFeel.cardStretch.ended() }
+    }
+}
+```
+
+In UIKit, call `began`, `moved` and `ended` from the states of the gesture recognizer. `.cancelled` and `.failed` also call `ended`.
 
 ## Sound in the pattern
 

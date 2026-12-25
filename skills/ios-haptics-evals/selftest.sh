@@ -17,6 +17,12 @@ expect pass "long hold with a ramp, as an alert" python3 check_ahap.py selftest/
 expect fail "same rhythm as itself"             python3 check_ahap.py selftest/coin-good.ahap --differs-from selftest/coin-good.ahap
 expect pass "rhythm differs from the rattle"    python3 check_ahap.py selftest/coin-good.ahap --differs-from selftest/rattle-bad.ahap
 
+expect pass "a celebration of 0.9 s"             python3 check_ahap.py selftest/goal-good.ahap --kind celebration
+expect fail "the same pattern as a UI haptic"    python3 check_ahap.py selftest/goal-good.ahap --kind ui
+expect fail "1 s buzz as a celebration"          python3 check_ahap.py selftest/buzz-bad.ahap --kind celebration
+expect pass "taps in a sharpness range"          python3 check_ahap.py selftest/goal-good.ahap --kind celebration --sharpness 0.3,0.5
+expect fail "taps too crisp for a soft thing"    python3 check_ahap.py selftest/goal-good.ahap --kind celebration --sharpness 0,0.3
+
 expect pass "payment: system success from the result" python3 check_swift.py selftest/payment-good --baseline fixtures/checkout --min-new-sites 1 --max-new-sites 2 --require '\.success' --forbid 'CHHapticEngine' --forbid '\.heavy'
 expect fail "payment: heavy impact from the tap"      python3 check_swift.py selftest/payment-bad --baseline fixtures/checkout --min-new-sites 1 --max-new-sites 2 --require '\.success' --forbid 'CHHapticEngine' --forbid '\.heavy'
 expect pass "drafts: one home"                        python3 check_swift.py selftest/drafts-good --baseline fixtures/drafts --min-new-sites 1 --max-new-sites 1 --one-home

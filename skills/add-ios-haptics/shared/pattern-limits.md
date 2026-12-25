@@ -14,9 +14,11 @@ A **tap** is a `HapticTransient` event. A **hold** is a `HapticContinuous` event
 | 4 | Two taps in one pattern have the same intensity, or differ by 0.25 or more. | People tell about three levels of strength apart. A smaller step is work that no one feels. |
 | 5 | A hold in a UI moment is 0.3 s or less. | A hold reads as a buzz. A buzz is for alarms and calls. A confirmation is a tap. |
 | 6 | A hold of 0.5 s or more starts with a ramp: an intensity curve that begins at 0.3 or less and takes 0.1 s or more to reach its top. | A long buzz that starts at full strength makes a noise that people hear, and it startles. On a table, the phone rattles. |
-| 7 | A texture (ticks that follow the finger) uses taps at 0.4 or less. | A feel that repeats adds up. It must stay under the events around it. |
+| 7 | A feel that follows the finger (ticks or a hold) stays at 0.4 or less. A hold is silent while the finger rests, and stops when the finger lifts. | A feel that repeats adds up. It must stay under the events around it. A motor that runs under a still finger reads as a fault. |
 
-Limits 1, 3 and 5 are for UI moments. An alarm, a call or a game moment may be longer, and limit 6 then applies.
+Limits 1, 3 and 5 are for UI moments. An alarm, a call or a game moment may be longer, and limit 6 then applies. A hold that follows the finger lasts as long as the drag: only limit 7 applies.
+
+A **celebration** ("Signature moments" in `rules.md`) may be 1.5 s long with 8 events, to go with its animation. Limits 2, 4 and 5 still apply, so it is a rhythm of taps and not a long buzz. A core task or a value moment is a UI moment, with all the limits.
 
 ## Keep the app's patterns apart
 

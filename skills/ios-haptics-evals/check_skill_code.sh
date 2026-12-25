@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 for skill in review-ios-haptics add-ios-haptics design-haptic-pattern; do
-  for file in rules.md pattern-limits.md SOURCES.md; do
+  for file in rules.md pattern-limits.md materials.md SOURCES.md; do
     if ! cmp -s "$skills/ios-haptics-shared/$file" "$skills/$skill/shared/$file"; then
       echo "SHARED FAILED: $skill/shared/$file differs. Run: sh skills/ios-haptics-shared/sync.sh"
       exit 1
@@ -41,6 +41,7 @@ import re, sys, json, pathlib
 skills, work = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 docs = [p for name in ("review-ios-haptics", "add-ios-haptics", "design-haptic-pattern")
         for p in sorted((skills / name).glob("*.md"))]
+docs.append(skills / "ios-haptics-shared" / "materials.md")
 swift = [b for p in docs for b in re.findall(r"```swift\n(.*?)```", p.read_text(), re.S)]
 (work / "Snippets.swift").write_text("\n".join(swift))
 n = 0
