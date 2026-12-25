@@ -126,13 +126,13 @@ A system haptic, a number and a pattern in Swift code are not in a file. The scr
 
 ## The haptic skills
 
-Three skills for AI coding tools. Each one does one haptic job in an iOS app. The rules come from the haptic guides of Apple, Google and Meta.
+Three skills for AI coding tools. Each one does one haptic job in an iOS app. Most rules come from the haptic guides of Apple, Google and Meta. The rest are our own, and [`SOURCES.md`](skills/ios-haptics-shared/SOURCES.md) says which.
 
 | Skill | Its job |
 | --- | --- |
 | [`review-ios-haptics`](skills/review-ios-haptics) | Reviews the haptics in an app or a screen. Changes no file. Returns a ranked list of what to fix first. |
-| [`add-ios-haptics`](skills/add-ios-haptics) | Adds or changes the haptic for one moment: decides if it earns one, picks the system feedback, and wires it in Swift. |
-| [`design-haptic-pattern`](skills/design-haptic-pattern) | Writes or tunes one custom `.ahap` pattern, with the values to tune on a phone. |
+| [`add-ios-haptics`](skills/add-ios-haptics) | Adds or changes the haptic for one moment. Decides if it needs one, picks a system haptic or a custom one, and wires it in Swift. It can also make a feel that follows the finger. |
+| [`design-haptic-pattern`](skills/design-haptic-pattern) | Writes or tunes one custom `.ahap` pattern. Takes the values from the look, the motion or the sound, and matches your app's style: realistic, stylized or minimal. |
 
 To install them, run this in your project folder:
 
@@ -147,6 +147,15 @@ With no Node.js, clone this repo and copy the three folders. For Claude Code:
 ```sh
 cp -R skills/review-ios-haptics skills/add-ios-haptics skills/design-haptic-pattern ~/.claude/skills/
 ```
+
+Then ask your AI tool, for example:
+
+- "Review the haptics in this app."
+- "Add a haptic for when the upload finishes."
+- "Make a custom haptic for when the card lands. Make it cartoony."
+- "Make a haptic that goes with `chime.wav`."
+
+The values are a first version. Tune them on a real iPhone.
 
 `add-ios-haptics` and `design-haptic-pattern` offer the tuner when you ask to feel or polish a haptic. They do not need the Swift package: the AI copies the tuner's one file into your app, writes your values into your code after each Save, and removes the file when you finish.
 
