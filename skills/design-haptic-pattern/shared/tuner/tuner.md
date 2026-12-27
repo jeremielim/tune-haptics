@@ -169,7 +169,7 @@ It needs:
 2. Tap the pill at the bottom to open the tuner. It shows the haptic the app played last. Tap the name at the top to change to another haptic. A dot marks each one with a change that is not saved.
 3. Tap your own button at the top of the sheet to feel the haptic where it happens.
 4. **Pad** (custom pattern): touch to feel. Up is stronger, right is crisper. Keep the finger down for a hold. The red button records: it counts 3 · 2 · 1, then takes the rhythm. It stops 1.5 s after the last touch. The arrow next to it brings the old pattern back.
-5. **Timeline** (custom pattern): drag a mark. Up and down is the value, left and right is the time. Drag the end of a hold to change its length. Double-tap Strength to add a tap.
+5. **Timeline** (custom pattern): drag a mark. Up and down is the value, left and right is the time. Drag the end of a hold to change its length. Double-tap Strength to add a tap. **Delete** removes the picked mark, and the arrow next to Play brings it back.
 6. A system haptic has a row to pick from. Tap one to feel it. An impact also has a Strength slider.
 7. A number has a slider under its haptic. Drag it, then do the moment again.
 8. Tap **Save** when a haptic feels right. Save keeps the haptic on the screen and the numbers under it, and the sheet stays open. I get it from the iPhone and write it into your code: there is nothing to type.

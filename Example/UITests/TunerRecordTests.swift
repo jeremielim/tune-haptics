@@ -38,6 +38,7 @@ final class TunerRecordTests: XCTestCase {
         XCTAssertTrue(app.buttons["Saved"].waitForExistence(timeout: 2), "the button says Saved")
         attach(app, "8 saved")
         XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 4), "then it says Save again")
+        XCTAssertTrue(app.buttons["Save"].isEnabled, "a pattern from a file can be saved again: save-ahap.sh can ask for it")
         XCTAssertTrue(app.buttons["Close"].exists, "the sheet stays open")
     }
 
@@ -59,10 +60,12 @@ final class TunerRecordTests: XCTestCase {
         XCTAssertTrue(app.buttons["Selection"].waitForExistence(timeout: 2), "a system haptic shows the nine to pick from")
         XCTAssertFalse(app.buttons["Record"].exists, "no pad for a system haptic")
         XCTAssertTrue(app.buttons["Selection"].isSelected)
-        XCTAssertFalse(app.sliders["tuner.slider.Strength"].exists, "iOS sets the strength of this one")
+        XCTAssertFalse(app.sliders["tuner.slider.Strength"].isEnabled, "iOS sets the strength of this one")
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "nothing to save yet")
 
         app.buttons["Error"].tap()
         XCTAssertTrue(app.buttons["Error"].isSelected)
+        XCTAssertTrue(app.buttons["Save"].isEnabled)
         attach(app, "5 system")
 
         app.buttons["tuner.haptic"].tap()
@@ -71,6 +74,11 @@ final class TunerRecordTests: XCTestCase {
         app.buttons["dotLands"].tap()
         XCTAssertTrue(app.buttons["Light"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["Light"].isSelected)
+        let rowTop = app.buttons["Medium"].frame.minY
+        app.buttons["Medium"].tap()
+        app.buttons["Success"].tap()
+        XCTAssertFalse(app.sliders["tuner.slider.Strength"].isEnabled)
+        XCTAssertEqual(app.buttons["Success"].frame.minY, rowTop, accuracy: 0.5, "the row stays under the finger")
         app.buttons["Medium"].tap()
         app.sliders["tuner.slider.Strength"].adjust(toNormalizedSliderPosition: 0.9)
 
@@ -220,6 +228,40 @@ final class TunerRecordTests: XCTestCase {
         let dot = tap.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 5))
         dot.press(forDuration: 0.1, thenDragTo: dot.withOffset(CGVector(dx: 0, dy: 40)))
         XCTAssertNotEqual(tap.value as? String, "Strength 100%", "the top half of the dot can be dragged")
+    }
+
+    /// Delete can go back. With no marks left, the graphs say what to do. The sheet has the
+    /// same height in both tabs.
+    @MainActor
+    func testDeleteHasUndoAndAnEmptyHapticHasAHint() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-tuner-open", "-tuner-fresh", "-tuner-show", "sent"]
+        app.launch()
+        let save = app.buttons["Save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 2))
+        let top = save.frame.minY
+        app.buttons["Timeline"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Tap 2"].firstMatch.waitForExistence(timeout: 2))
+        XCTAssertEqual(save.frame.minY, top, accuracy: 0.5, "the sheet does not jump")
+
+        let hint = app.buttons["Add a tap"]
+        XCTAssertFalse(hint.exists)
+        for _ in 0..<2 {
+            app.descendants(matching: .any)["Tap 1"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 2))
+            app.buttons["Delete"].tap()
+        }
+        XCTAssertTrue(hint.waitForExistence(timeout: 2), "an empty haptic says how to add a tap")
+        attach(app, "13 empty timeline")
+        hint.doubleTap()
+        XCTAssertTrue(app.descendants(matching: .any)["Tap 1"].firstMatch.waitForExistence(timeout: 2), "a double-tap adds a tap")
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(hint.waitForExistence(timeout: 2))
+
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["Tap 1"].firstMatch.waitForExistence(timeout: 2), "Undo brings the mark back")
+        XCTAssertFalse(hint.exists)
+        XCTAssertFalse(app.buttons["Undo"].exists)
     }
 
     /// Both graphs have the handle for a hold's length.
