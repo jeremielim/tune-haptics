@@ -843,7 +843,7 @@ final class TunerModel {
     /// The take so far, with its times on the touches' own clock. It replaces the haptic when
     /// recording stops.
     private(set) var take: [TunerEvent] = []
-    /// The haptic before the last take, for Undo.
+    /// The haptic before the last take or Delete, for Undo.
     private(set) var undoEvents: [TunerEvent]?
 
     /// The buzz starts this long after the finger lands.
@@ -1054,7 +1054,10 @@ final class TunerModel {
 
     func update(_ id: TunerEvent.ID, _ change: (inout TunerEvent) -> Void) {
         guard var list = haptics[name], let index = list.firstIndex(where: { $0.id == id }) else { return }
+        let before = list[index]
         change(&list[index])
+        // at a limit, nothing changes: Undo stays
+        guard list[index] != before else { return }
         haptics[name] = list
         didChange()
         undoEvents = nil
@@ -1071,10 +1074,10 @@ final class TunerModel {
     }
 
     func delete(_ id: TunerEvent.ID) {
+        undoEvents = haptics[name]
         haptics[name]?.removeAll { $0.id == id }
         selection = nil
         didChange()
-        undoEvents = nil
         fitSpan()
     }
 
@@ -1245,10 +1248,11 @@ final class TunerModel {
         playCurrent()
     }
 
-    func undoTake() {
+    func undo() {
         guard let undoEvents else { return }
         haptics[name] = undoEvents
         self.undoEvents = nil
+        selection = nil
         didChange()
         fitSpan()
     }
@@ -1325,6 +1329,19 @@ final class TunerModel {
         }
         for spec in shownSpecs { values.numbers[spec.name] = numbers[spec.name] }
         return values
+    }
+
+    /// The haptic in the tuner, or a number in its sheet, has a change to save. Or Save can
+    /// give the haptic a new time.
+    var canSave: Bool {
+        phase == .idle && (item.map { isUnsaved($0) } == true || shownSpecs.contains { isUnsaved($0) } || canSaveAgain)
+    }
+
+    /// `save-ahap.sh` does not write over a file that changed after the Save, and asks for a
+    /// new Save. So a saved pattern from an `.ahap` file can be saved again with no change.
+    private var canSaveAgain: Bool {
+        guard case .pattern(let name) = item else { return false }
+        return TunerSetup.current.ahap.contains(name) && saved?.times[name] != nil
     }
 
     /// There is something for a coding AI to write.
@@ -1455,8 +1472,18 @@ enum TunerStyle {
     static let gridFill = Color.gray.opacity(0.06)
     static let gridBorderWidth: CGFloat = 1
     /// The sheet's edge, and the gray of its round buttons.
-    static let edge = Color(.systemGray4)
-    static let controls = Color(.secondarySystemBackground)
+    static let edge = Color(UIColor { $0.userInterfaceStyle == .dark ? .systemGray3 : .systemGray4 })
+    /// The sheet is over the app, so in dark mode it is lighter than a black app.
+    static let sheet = raised(.systemBackground)
+    static let controls = raised(.secondarySystemBackground)
+    /// Every value: next to a slider and over a graph.
+    static let valueFont = Font.subheadline.monospaced()
+    /// Text that is not the main thing. Darker than `.secondary`, which has less than 4.5:1 here.
+    static let quiet = Color.primary.opacity(0.68)
+    /// Red text and icons. The system's red is too pale on a light color.
+    static let warning = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark ? .systemRed : UIColor(red: 0.77, green: 0, blue: 0.1, alpha: 1)
+    })
     /// The sheet's gap to the screen's edges.
     static let margin: CGFloat = 6
     static let pillHeight: CGFloat = 44
@@ -1468,6 +1495,13 @@ enum TunerStyle {
 
     static func color(_ kind: TunerEvent.Kind) -> Color {
         kind == .tap ? tap : hold
+    }
+
+    /// The system's color for a surface that is over another one.
+    private static func raised(_ color: UIColor) -> Color {
+        Color(UIColor { traits in
+            color.resolvedColor(with: traits.modifyingTraits { $0.userInterfaceLevel = .elevated })
+        })
     }
 }
 
@@ -1494,6 +1528,11 @@ extension View {
 }
 
 nonisolated extension Double {
+    /// How many digits after the point this number needs, up to `most`.
+    func tunerDigits(upTo most: Int) -> Int {
+        (0..<most).first { abs(self - (self * pow(10, Double($0))).rounded() / pow(10, Double($0))) < pow(10, -Double(most)) / 2 } ?? most
+    }
+
     /// "0.115 s": the number, then its unit when it has one.
     func tunerText(digits: ClosedRange<Int>, unit: String) -> String {
         let number = formatted(.number.precision(.fractionLength(digits)))
@@ -1511,9 +1550,39 @@ struct TunerLabel: View {
             .tracking(0.65)
             .textCase(.uppercase)
             .lineLimit(1)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(TunerStyle.quiet)
             .frame(height: 24)
     }
+}
+
+/// What to do in a graph with no marks.
+struct TunerHint: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(TunerStyle.quiet)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+    }
+}
+
+/// `ForEach`, with its rows made here, on the main actor. In an animation, SwiftUI can ask a
+/// `ForEach` for a row on its own render thread. A closure that belongs to the main actor
+/// stops the app there, so the one `ForEach` gets only hands over a row that is ready.
+@MainActor
+func tunerRows<Items: RandomAccessCollection, ID: Hashable, Row: View>(
+    _ items: Items, id: KeyPath<Items.Element, ID>, @ViewBuilder row: (Items.Element) -> Row
+) -> some View {
+    ForEach(items.map { TunerRow(id: $0[keyPath: id], view: row($0)) }) { @Sendable in $0.view }
+}
+
+nonisolated struct TunerRow<ID: Hashable, Content>: Identifiable {
+    let id: ID
+    let view: Content
 }
 
 /// A grid in a firm frame, with square corners.
@@ -1577,11 +1646,12 @@ struct TunerCircleButton: View {
 /// A small press on every button in the sheet.
 struct TunerPressStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .opacity(isEnabled ? 1 : 0.3)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(!isEnabled ? 0.3 : configuration.isPressed && reduceMotion ? 0.7 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
@@ -1594,7 +1664,12 @@ struct TunerMiniGraph: View {
     var body: some View {
         Canvas { context, size in
             let units = events.reduce(-1) { $0 + ($1.kind == .tap ? 2 : 3) }
-            guard units > 0 else { return }
+            guard units > 0 else {
+                // an empty haptic: a gray line where the bars stand
+                let line = CGRect(x: size.width * 0.15, y: size.height - 2, width: size.width * 0.7, height: 2)
+                context.fill(Path(line), with: .color(TunerStyle.gridBorder))
+                return
+            }
             let unit = min(size.width / Double(units), size.height * 0.15)
             var x = (size.width - unit * Double(units)) / 2
             for event in events {
@@ -1677,7 +1752,7 @@ struct TunerOverlay: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
             .animation(motion, value: model.isOpen)
-            .animation(.snappy, value: barHeight)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.3), value: barHeight)
         }
         // the pill's width for the haptic in the sheet, so the sheet knows where it lands
         .background {
@@ -1717,7 +1792,7 @@ struct TunerOverlay: View {
             throwSpeed = speed
             model.close()
         } else {
-            withAnimation(.snappy) { pull = 0 }
+            withAnimation(reduceMotion ? motion : .snappy) { pull = 0 }
         }
     }
 
@@ -1817,7 +1892,7 @@ struct TunerMorphEffect: ViewModifier, Animatable {
             .background {
                 // from the pill's blur to the sheet's solid color
                 shape.fill(.regularMaterial)
-                shape.fill(.background.shadow(.drop(color: .black.opacity(0.16), radius: 20)))
+                shape.fill(TunerStyle.sheet.shadow(.drop(color: .black.opacity(0.16), radius: 20)))
                     .opacity(shape.ramp(0, 0.25))
             }
             .overlay {
@@ -1846,16 +1921,25 @@ struct TunerFlyingName: View {
             // small arrows push it to the left.
             let x = mix(16, hasItem ? -TunerItemMenu.arrowsWidth / 2 - 2 : 0, progress)
             let y = mix(shape.pill.height / 2, TunerToolbar.middle, progress)
+            // a long name gets as short as the title before the buttons show, so it is never
+            // over them. The buttons are smaller while the sheet is narrow.
+            let arrows = hasItem ? TunerItemMenu.arrowsWidth + 4 : 0
+            let room = mix(
+                (TunerStyle.pillMaxWidth - 64) / Self.small,
+                max(0, (proxy.size.width - TunerToolbar.aroundName) * min(1, frame.width / max(1, proxy.size.width)) - arrows),
+                shape.ramp(0, 0.2)
+            )
             Text(model.item?.name ?? "Values")
                 .font(.headline)
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .overlay(alignment: .leading) {
                     TunerPillSymbol(model: model)
                         .scaleEffect(1 / Self.small)
                         .offset(x: -32 / Self.small)
                         .opacity(1 - shape.ramp(0, 0.3))
                 }
-                .frame(maxWidth: (TunerStyle.pillMaxWidth - 64) / Self.small)
+                .frame(maxWidth: room)
                 .fixedSize()
                 .scaleEffect(mix(Self.small, 1, progress))
                 .position(x: frame.midX + x, y: frame.minY + y)
@@ -1922,6 +2006,7 @@ nonisolated struct TunerMorphShape: Shape {
 /// The closed tuner: the last haptic the app played. It bumps when that one plays.
 struct TunerPill: View {
     let model: TunerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: model.open) {
@@ -1931,7 +2016,9 @@ struct TunerPill: View {
         .buttonStyle(.plain)
         .tunerGlass()
         .frame(maxWidth: TunerStyle.pillMaxWidth)
-        .scaleEffect(model.playedAt == nil ? 1 : 1.08)
+        // with Reduce Motion, it fades and does not grow
+        .scaleEffect(model.playedAt == nil || reduceMotion ? 1 : 1.08)
+        .opacity(model.playedAt != nil && reduceMotion ? 0.6 : 1)
         .animation(.snappy(duration: 0.2), value: model.playedAt == nil)
         .animation(.snappy(duration: 0.2), value: model.item)
         .accessibilityLabel("Tune \(model.item?.name ?? "values")")
@@ -1941,6 +2028,7 @@ struct TunerPill: View {
 /// What the pill says, with the room around it.
 struct TunerPillLabel: View {
     let model: TunerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -1949,10 +2037,11 @@ struct TunerPillLabel: View {
                 Text(model.item?.name ?? "Values")
             }
             .id(model.item)
-            .transition(.blurReplace)
+            .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
         }
         .font(.subheadline.weight(.semibold))
         .lineLimit(1)
+        .truncationMode(.middle)
         .padding(.horizontal, 16)
         .frame(height: TunerStyle.pillHeight)
     }
@@ -2013,10 +2102,8 @@ struct TunerSheet: View {
                 .id(model.item)
                 .frame(minHeight: 88, idealHeight: 88, maxHeight: 160)
             TunerControls(model: model)
-                .background {
-                    TunerStyle.sheetShape
-                        .fill(TunerStyle.controls)
-                }
+                // straight at the top: only the sheet has round corners, and it clips this
+                .background { Rectangle().fill(TunerStyle.controls) }
                 // on a small screen the button above gets smaller first
                 .layoutPriority(1)
         }
@@ -2036,8 +2123,14 @@ struct TunerSheet: View {
 /// Close and Copy prompt, the haptic's name, Save.
 struct TunerToolbar: View {
     let model: TunerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// From the sheet's top edge to the middle of the name.
     static let middle: CGFloat = 16 + 44 / 2
+    /// Two round buttons with their gap. Each side has this much or more, so a long name gets
+    /// shorter, and Save does not.
+    static let side: CGFloat = 44 + 8 + 44
+    /// From one side of the name to the other: the edges, the sides and the gaps.
+    static let aroundName: CGFloat = (16 + side + 8) * 2
 
     var body: some View {
         // equal sides keep the name in the middle
@@ -2046,7 +2139,7 @@ struct TunerToolbar: View {
                 TunerCircleButton(title: "Close", symbol: "chevron.down", size: 44, action: model.close)
                 TunerCopyButton(model: model)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: Self.side, maxWidth: .infinity, alignment: .leading)
             TunerItemMenu(model: model)
                 .layoutPriority(1)
             Button(action: model.save) {
@@ -2055,7 +2148,7 @@ struct TunerToolbar: View {
                     Text("Saved").hidden()
                     Text(model.showsSaved ? "Saved" : "Save")
                         .id(model.showsSaved)
-                        .transition(.blurReplace)
+                        .transition(reduceMotion ? AnyTransition.opacity : AnyTransition(.blurReplace))
                 }
                 .animation(.snappy(duration: 0.2), value: model.showsSaved)
                 .font(.headline)
@@ -2064,10 +2157,12 @@ struct TunerToolbar: View {
                 .frame(height: 44)
                 .background(.primary, in: .capsule)
                 .contentShape(.capsule)
+                .fixedSize()
             }
             .buttonStyle(TunerPressStyle())
-            .disabled(model.phase != .idle)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            // pale: nothing to save. "Saved" stays dark while it shows.
+            .disabled(!model.canSave && !model.showsSaved)
+            .frame(minWidth: Self.side, maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 16)
         .padding(.top, 16)
@@ -2088,10 +2183,11 @@ struct TunerCopyButton: View {
     /// Goes up with each copy, and starts the check mark's time again.
     @State private var copies = 0
     @State private var isCopied = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TunerCircleButton(title: isCopied ? "Copied" : "Copy prompt", symbol: isCopied ? "checkmark" : "doc.on.doc", size: 44, action: copy)
-            .contentTransition(.symbolEffect(.replace))
+            .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
             .animation(.snappy(duration: 0.2), value: isCopied)
             .disabled(!model.canCopyPrompt)
             .task(id: copies) {
@@ -2113,6 +2209,7 @@ struct TunerCopyButton: View {
 /// a change that is not saved yet.
 struct TunerItemMenu: View {
     let model: TunerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tunerHasLanded) private var hasLanded
     static let arrowsWidth: CGFloat = 12
 
@@ -2133,13 +2230,16 @@ struct TunerItemMenu: View {
                     Text(current.name)
                         .font(.headline)
                         .lineLimit(1)
+                        // two long names can start the same
+                        .truncationMode(.middle)
                         // the name from the pill is on its way
                         .opacity(hasLanded ? 1 : 0)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TunerStyle.quiet)
                         .frame(width: Self.arrowsWidth)
-                        .opacity(hasLanded ? 1 : 0)
+                        // as pale as the name during a take
+                        .opacity(hasLanded ? (model.phase == .idle ? 1 : 0.3) : 0)
                         .animation(hasLanded ? .easeOut(duration: 0.15) : nil, value: hasLanded)
                 }
                 .frame(minHeight: 44)
@@ -2161,10 +2261,11 @@ struct TunerItemMenu: View {
     private func section(_ title: String, _ items: [TunerItem]) -> some View {
         if !items.isEmpty {
             Section(title) {
-                ForEach(items, id: \.self) { item in
+                tunerRows(items, id: \.self) { item in
                     let name = model.isUnsaved(item) ? "\(item.name) •" : item.name
                     Button {
-                        model.select(item)
+                        // the sheet grows or shrinks to the other haptic's controls
+                        withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0)) { model.select(item) }
                     } label: {
                         if item == model.item {
                             Label(name, systemImage: "checkmark")
@@ -2229,13 +2330,15 @@ struct TunerStage: View {
 /// The haptic's graph as a button.
 struct TunerGraphStyle: ButtonStyle {
     let events: [TunerEvent]
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         TunerMiniGraph(events: events)
             .frame(width: 96, height: 64)
             .padding(16)
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.7 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
     }
 }
@@ -2247,10 +2350,10 @@ struct TunerNotes: View {
     var body: some View {
         if let error = model.saveError {
             note(error)
-                .foregroundStyle(.red)
+                .foregroundStyle(TunerStyle.warning)
         } else if !model.canPlay {
             note("No haptics on this device")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(TunerStyle.quiet)
         }
     }
 
@@ -2274,7 +2377,7 @@ struct TunerControls: View {
             switch model.item {
             case .pattern:
                 Picker("Mode", selection: $model.mode) {
-                    ForEach(TunerMode.allCases) { mode in
+                    tunerRows(TunerMode.allCases, id: \.id) { mode in
                         Text(mode.rawValue).tag(mode)
                     }
                 }
@@ -2285,7 +2388,8 @@ struct TunerControls: View {
                 switch model.mode {
                 case .pad:
                     TunerPad(model: model)
-                        .frame(height: 240)
+                        // as tall as the Timeline's graphs, so the sheet stays still
+                        .frame(height: 236)
                     TunerRecordBar(model: model)
                 case .timeline:
                     TunerTimeline(model: model)
@@ -2296,11 +2400,11 @@ struct TunerControls: View {
                 if model.specs.isEmpty {
                     Text("Nothing to tune. Say what to tune in .tuneHaptics(…), or fill the block in TuneHaptics.swift.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(TunerStyle.quiet)
                 }
             }
 
-            ForEach(model.shownSpecs, id: \.name) { spec in
+            tunerRows(model.shownSpecs, id: \.name) { spec in
                 TunerNumberRow(model: model, spec: spec)
             }
         }
@@ -2315,6 +2419,7 @@ struct TunerControls: View {
 /// strength: iOS sets it for the other four.
 struct TunerSystemPicker: View {
     let model: TunerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let kinds: [TunerSystemHaptic.Kind] = [
         .impactLight, .impactMedium, .impactHeavy, .impactSoft, .impactRigid,
@@ -2327,7 +2432,7 @@ struct TunerSystemPicker: View {
                 ScrollViewReader { scroller in
                     ScrollView(.horizontal) {
                         HStack(spacing: 12) {
-                            ForEach(Self.kinds, id: \.self) { kind in
+                            tunerRows(Self.kinds, id: \.self) { kind in
                                 option(kind, isOn: kind == pick.kind)
                             }
                         }
@@ -2342,19 +2447,22 @@ struct TunerSystemPicker: View {
                         if let kind = model.pick?.kind { scroller.scrollTo(kind, anchor: .center) }
                     }
                     .onChange(of: pick.kind) {
-                        withAnimation(.snappy) { scroller.scrollTo(pick.kind, anchor: .center) }
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) { scroller.scrollTo(pick.kind, anchor: .center) }
                     }
                 }
-                if pick.kind.isImpact {
-                    TunerSliderRow(title: "Strength", value: pick.intensity, range: 0...1) { value in
-                        model.setPick { $0.intensity = value }
-                    } onRelease: {
-                        model.flush()
-                        model.playItem()
-                    }
+                // always there, so the row above stays under the finger
+                TunerSliderRow(
+                    title: "Strength", value: pick.intensity, range: 0...1,
+                    note: pick.kind.isImpact ? nil : "Set by iOS"
+                ) { value in
+                    model.setPick { $0.intensity = value }
+                } onRelease: {
+                    model.flush()
+                    model.playItem()
                 }
+                .disabled(!pick.kind.isImpact)
             }
-            .animation(.snappy, value: pick.kind.isImpact)
+            .animation(.snappy(duration: 0.25), value: pick.kind.isImpact)
         }
     }
 
@@ -2370,7 +2478,7 @@ struct TunerSystemPicker: View {
                 .padding(.horizontal, 20)
                 .frame(height: 48)
                 .foregroundStyle(isOn ? AnyShapeStyle(.background) : AnyShapeStyle(.primary))
-                .background(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(.background), in: .capsule)
+                .background(isOn ? AnyShapeStyle(.primary) : AnyShapeStyle(TunerStyle.sheet), in: .capsule)
                 .overlay {
                     if !isOn { Capsule().strokeBorder(TunerStyle.edge, lineWidth: 1) }
                 }
@@ -2389,17 +2497,22 @@ struct TunerNumberRow: View {
 
     private var value: Double { model.numbers[spec.name] ?? spec.value }
 
+    /// The same number of digits for every step and for the start value.
+    private var digits: ClosedRange<Int> {
+        max(spec.step.tunerDigits(upTo: spec.digits), spec.value.tunerDigits(upTo: spec.digits))...spec.digits
+    }
+
     var body: some View {
         VStack(spacing: 16) {
             if !spec.order.isEmpty {
-                TunerOrderStrip(model: model, order: spec.order, gap: value.tunerText(digits: 0...spec.digits, unit: spec.unit))
+                TunerOrderStrip(model: model, order: spec.order, gap: value.tunerText(digits: digits, unit: spec.unit))
             }
             TunerSliderRow(
                 title: spec.title,
                 value: value,
                 range: spec.range,
                 step: spec.step,
-                digits: spec.digits,
+                digits: digits,
                 unit: spec.unit,
                 start: spec.value
             ) { value in
@@ -2430,7 +2543,7 @@ struct TunerOrderStrip: View {
 
     private var strip: some View {
         HStack(alignment: .top, spacing: 0) {
-            ForEach(order.indices, id: \.self) { index in
+            tunerRows(order.indices, id: \.self) { index in
                 if index > 0 { wait }
                 haptic(order[index])
             }
@@ -2443,16 +2556,18 @@ struct TunerOrderStrip: View {
                 .frame(width: 24, height: 36)
                 .padding(.top, 12)
                 .frame(width: 40, height: 48)
-                .background(.background)
+                .background(TunerStyle.sheet)
                 .border(.primary, width: 1)
+                .opacity(name == model.item?.name ? 1 : 0.4)
             Text(name)
                 .font(.caption2)
+                .foregroundStyle(name == model.item?.name ? AnyShapeStyle(.primary) : AnyShapeStyle(TunerStyle.quiet))
                 .lineLimit(1)
+                .truncationMode(.middle)
                 .frame(maxWidth: 64)
                 .fixedSize()
         }
         .frame(width: 44)
-        .opacity(name == model.item?.name ? 1 : 0.4)
     }
 
     private var wait: some View {
@@ -2461,10 +2576,10 @@ struct TunerOrderStrip: View {
                 .font(.caption2.monospaced())
                 .fixedSize()
             TunerWaitArrow()
-                .stroke(.secondary, lineWidth: 1)
+                .stroke(TunerStyle.quiet, lineWidth: 1)
                 .frame(height: 8)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(TunerStyle.quiet)
         .padding(.horizontal, 4)
         .frame(maxWidth: .infinity, minHeight: 48)
     }
@@ -2491,11 +2606,13 @@ struct TunerSliderRow: View {
     let value: Double
     let range: ClosedRange<Double>
     let step: Double
-    /// The most digits after the point in the value's text.
-    let digits: Int
+    /// The fewest and the most digits after the point in the value's text.
+    let digits: ClosedRange<Int>
     /// After the value, such as "s".
     let unit: String
     let start: Double?
+    /// Shows in place of the value, when the slider has no use now.
+    let note: String?
     let onChange: (Double) -> Void
     let onRelease: () -> Void
     /// The slider's own place. It moves freely, and `value` gets it in whole steps.
@@ -2506,9 +2623,10 @@ struct TunerSliderRow: View {
         value: Double,
         range: ClosedRange<Double>,
         step: Double = 0.01,
-        digits: Int = 3,
+        digits: ClosedRange<Int> = 2...3,
         unit: String = "",
         start: Double? = nil,
+        note: String? = nil,
         onChange: @escaping (Double) -> Void,
         onRelease: @escaping () -> Void = {}
     ) {
@@ -2519,6 +2637,7 @@ struct TunerSliderRow: View {
         self.digits = digits
         self.unit = unit
         self.start = start
+        self.note = note
         self.onChange = onChange
         self.onRelease = onRelease
         _draft = State(initialValue: value)
@@ -2538,9 +2657,18 @@ struct TunerSliderRow: View {
                     .frame(minWidth: 44, minHeight: 24)
                     .contentShape(.rect)
                 }
-                Text(value.tunerText(digits: 0...digits, unit: unit))
-                    .font(.subheadline.monospaced())
-                    .foregroundStyle(.secondary)
+                ZStack(alignment: .trailing) {
+                    // the ends of the range set the width, so Reset does not move in a drag
+                    Text(range.lowerBound.tunerText(digits: digits, unit: unit)).hidden()
+                    Text(range.upperBound.tunerText(digits: digits, unit: unit)).hidden()
+                    if let note {
+                        Text(note).font(.subheadline)
+                    } else {
+                        Text(value.tunerText(digits: digits, unit: unit))
+                    }
+                }
+                .font(TunerStyle.valueFont)
+                .foregroundStyle(TunerStyle.quiet)
             }
             .frame(minHeight: 24)
             Slider(value: $draft, in: range) {
@@ -2549,6 +2677,7 @@ struct TunerSliderRow: View {
                 if !isEditing { onRelease() }
             }
             .tint(.blue)
+            .opacity(note == nil ? 1 : 0.4)
             .accessibilityIdentifier("tuner.slider.\(title)")
         }
         .onChange(of: draft) {
@@ -2603,6 +2732,8 @@ struct TunerPad: View {
                         if model.phase == .recording {
                             Rectangle()
                                 .stroke(.red, lineWidth: 2)
+                        } else if model.phase == .idle, model.events.isEmpty, touch == nil {
+                            TunerHint(text: "Tap Record, then tap here")
                         }
                     }
                     .offset(x: plot.minX, y: plot.minY)
@@ -2696,7 +2827,7 @@ struct TunerPad: View {
             if case .countingIn(let beat) = model.phase {
                 Text("\(beat)")
                     .font(.system(size: 64, weight: .bold, design: .rounded))
-                    .contentTransition(.numericText(countsDown: true))
+                    .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2723,11 +2854,11 @@ struct TunerPadDots: View {
                 Canvas { context, _ in
                     drawLine(through: marks, at: now, in: context)
                 }
-                ForEach(marks) { mark in
+                tunerRows(marks, id: \.id) { mark in
                     let size = TunerPadPlayback.diameter(of: mark)
                     Circle()
                         .fill(TunerStyle.color(mark.kind))
-                        .stroke(.background, lineWidth: 2)
+                        .stroke(TunerStyle.sheet, lineWidth: 2)
                         .frame(width: size, height: size)
                         .scaleEffect(press(of: mark, at: now))
                         .position(point(of: mark))
@@ -2824,7 +2955,7 @@ struct TunerRecordBar: View {
                 action: model.toggleRecording
             )
             if model.phase == .idle, model.undoEvents != nil {
-                TunerCircleButton(title: "Undo", symbol: "arrow.uturn.backward", action: model.undoTake)
+                TunerCircleButton(title: "Undo", symbol: "arrow.uturn.backward", action: model.undo)
             }
             Spacer()
             TunerPlayButton(model: model)
@@ -2870,16 +3001,20 @@ struct TunerTimeline: View {
             lane(.sharpness)
                 // room for a dot at 0
                 .padding(.bottom, 24)
-            HStack {
+            HStack(spacing: 12) {
                 if let event = model.selected {
                     TunerCircleButton(
                         title: "Delete", symbol: "trash",
-                        fill: AnyShapeStyle(.red.opacity(0.14)), ink: AnyShapeStyle(.red)
+                        fill: AnyShapeStyle(.red.opacity(0.14)), ink: AnyShapeStyle(TunerStyle.warning)
                     ) {
                         model.delete(event.id)
                     }
                 }
                 Spacer()
+                // not where Delete was, so a second tap there does not undo
+                if model.undoEvents != nil {
+                    TunerCircleButton(title: "Undo", symbol: "arrow.uturn.backward", action: model.undo)
+                }
                 TunerPlayButton(model: model)
             }
         }
@@ -2893,10 +3028,12 @@ struct TunerTimeline: View {
                 Spacer()
                 if let event = model.selected {
                     Text(event.value(value).tunerText(digits: 2...2, unit: ""))
-                        .font(.footnote.monospaced())
+                        .font(TunerStyle.valueFont)
+                        .foregroundStyle(TunerStyle.quiet)
                 }
             }
-            .frame(minHeight: 24)
+            // the same with and without a value, so the graph stays still
+            .frame(height: 24)
             TunerLane(model: model, value: value)
                 .frame(height: 80)
         }
@@ -2940,22 +3077,38 @@ struct TunerLane: View {
             let cells = TunerLaneCells(size: proxy.size, span: model.span, tick: model.tick)
             let size = cells.plot
             ZStack(alignment: .topLeading) {
-                ForEach(model.events) { event in
+                // its own layer: around the marks, it makes a single mark as wide as the lane
+                // for VoiceOver
+                Color.clear
+                    .contentShape(Rectangle().inset(by: -Self.dotRoom))
+                    .onTapGesture(count: 2) { location in
+                        guard value == .intensity else { return }
+                        let time = min(max(0, location.x / size.width), 1) * model.span
+                        model.addTap(at: time, intensity: min(max(0, 1 - location.y / size.height), 1))
+                    }
+                    .accessibilityHidden(true)
+                tunerRows(model.events, id: \.id) { event in
                     mark(event, in: size)
                 }
                 TunerPlayhead(model: model, size: size)
             }
             .frame(width: size.width, height: size.height)
-            .contentShape(Rectangle().inset(by: -Self.dotRoom))
-            .onTapGesture(count: 2) { location in
-                guard value == .intensity else { return }
-                let time = min(max(0, location.x / size.width), 1) * model.span
-                model.addTap(at: time, intensity: min(max(0, 1 - location.y / size.height), 1))
-            }
             .offset(x: cells.width)
         }
         .background {
             TunerLaneGrid(span: model.span, tick: model.tick)
+        }
+        .overlay {
+            if value == .intensity, model.events.isEmpty {
+                TunerHint(text: "Double-tap to add a tap")
+                    // VoiceOver's way to add one: there is no place to point at
+                    .accessibilityLabel("Add a tap")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction {
+                        model.addTap(at: 0, intensity: 0.5)
+                        AccessibilityNotification.Announcement("Added").post()
+                    }
+            }
         }
     }
 
@@ -2968,56 +3121,85 @@ struct TunerLane: View {
 
         Group {
             if event.kind == .tap {
-                ZStack(alignment: .top) {
-                    Rectangle()
-                        .fill(color)
-                        .frame(width: 4, height: height)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                    handle(isSelected: isSelected)
-                        .offset(y: size.height - height - Self.dotRoom)
-                }
-                .frame(width: 32, height: size.height)
-                .padding(.vertical, Self.dotRoom)
-                .contentShape(.rect)
+                describe(
+                    ZStack(alignment: .top) {
+                        Rectangle()
+                            .fill(color)
+                            .frame(width: 4, height: height)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                        handle(isSelected: isSelected)
+                            .offset(y: size.height - height - Self.dotRoom)
+                    }
+                    .frame(width: 32, height: size.height)
+                    .padding(.vertical, Self.dotRoom)
+                    .contentShape(.rect),
+                    as: event
+                )
                 .position(x: x, y: size.height / 2)
             } else {
                 let width = max(8, event.duration / model.span * size.width)
-                ZStack(alignment: .topTrailing) {
-                    Rectangle()
-                        .fill(color)
-                        .frame(width: width, height: height)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .overlay(alignment: .bottom) {
-                            if isSelected {
-                                Rectangle()
-                                    .stroke(.primary, lineWidth: 2)
-                                    .frame(width: width, height: height)
+                describe(
+                    ZStack(alignment: .topTrailing) {
+                        Rectangle()
+                            .fill(color)
+                            .frame(width: width, height: height)
+                            .frame(maxHeight: .infinity, alignment: .bottom)
+                            .overlay(alignment: .bottom) {
+                                if isSelected {
+                                    Rectangle()
+                                        .stroke(.primary, lineWidth: 2)
+                                        .frame(width: width, height: height)
+                                }
                             }
-                        }
-                    lengthHandle(event, barWidth: width, in: size)
-                        .offset(x: Self.handleReach, y: size.height - height / 2 - 22)
-                }
-                .frame(width: width, height: size.height)
-                .contentShape(.rect)
+                        lengthHandle(event, barWidth: width, in: size)
+                            .offset(x: Self.handleReach, y: size.height - height / 2 - 22)
+                    }
+                    .frame(width: width, height: size.height)
+                    .contentShape(.rect),
+                    as: event
+                )
                 .position(x: x + width / 2, y: size.height / 2)
             }
         }
         .gesture(moveGesture(event, in: size))
-        .accessibilityElement()
-        .accessibilityLabel(model.label(for: event))
-        .accessibilityValue("\(value.title) \(event.value(value).formatted(.percent.precision(.fractionLength(0))))")
-        .accessibilityAdjustableAction { direction in
-            model.update(event.id) { mark in
-                mark.setValue(value, to: mark.value(value) + (direction == .increment ? 0.05 : -0.05))
+    }
+
+    /// What VoiceOver says and does for a mark. Before `.position`, which makes a view as big
+    /// as the lane.
+    private func describe(_ mark: some View, as event: TunerEvent) -> some View {
+        mark
+            .accessibilityElement()
+            .accessibilityLabel(model.label(for: event))
+            .accessibilityValue("\(value.title) \(event.value(value).formatted(.percent.precision(.fractionLength(0))))")
+            .accessibilityAddTraits(model.selection == event.id ? .isSelected : [])
+            .accessibilityAdjustableAction { direction in
+                model.update(event.id) { mark in
+                    mark.setValue(value, to: mark.value(value) + (direction == .increment ? 0.05 : -0.05))
+                }
             }
-        }
+            .accessibilityAction { model.selection = event.id }
+            .accessibilityAction(named: "Earlier") { move(event, by: -0.02) }
+            .accessibilityAction(named: "Later") { move(event, by: 0.02) }
+            .accessibilityAction(named: "Delete") {
+                model.delete(event.id)
+                AccessibilityNotification.Announcement("Deleted").post()
+            }
+    }
+
+    /// VoiceOver's way to drag a mark sideways. It says the new time.
+    private func move(_ event: TunerEvent, by change: Double) {
+        let time = max(0, event.time + change).tunerRounded(to: 0.01)
+        model.update(event.id) { $0.time = time }
+        model.fitSpan()
+        model.playCurrent()
+        AccessibilityNotification.Announcement(time.tunerText(digits: 2...2, unit: "s")).post()
     }
 
     /// The same dot as on the pad. The picked one has a ring.
     private func handle(isSelected: Bool) -> some View {
         Circle()
             .fill(TunerStyle.tap)
-            .stroke(.background, lineWidth: 2)
+            .stroke(TunerStyle.sheet, lineWidth: 2)
             .frame(width: 16, height: 16)
             .frame(width: 24, height: 24)
             .overlay {

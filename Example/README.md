@@ -30,7 +30,7 @@ Where to look: `PostsApp/PostsApp.swift` says what to tune. `PostsApp/Haptic.swi
 1. Tap a heart. You feel `like`. The pill at the bottom follows the haptic the app played last.
 2. Tap the pill. It grows into the tuner's sheet. The heart is at the top, bigger. Tap it to feel the haptic.
 3. **Pad**: touch to feel. Up is stronger, right is crisper, and a finger that stays down is a hold. The red button counts 3 · 2 · 1, then you tap the rhythm. It stops by itself 1.5 s after your last touch. The arrow next to it brings the old pattern back.
-4. **Timeline**: drag a mark, up and down for strength or sharpness, left and right for time. Drag the white bar on a hold to change its length. Double-tap Strength to add a tap.
+4. **Timeline**: drag a mark, up and down for strength or sharpness, left and right for time. Drag the white bar on a hold to change its length. Double-tap Strength to add a tap. **Delete** removes the picked mark, and the arrow next to Play brings it back.
 5. On the Mac, in this folder, start the script with your bundle ID:
 
    ```sh
@@ -43,7 +43,7 @@ Where to look: `PostsApp/PostsApp.swift` says what to tune. `PostsApp/Haptic.swi
 
 ## UI tests
 
-Nine tests with real touches, on a Simulator: a take on the pad, a system haptic plus a number, the live button in the sheet, Close in the count-in, a sheet that closes in the count-in, a change that stays with no Save, Copy prompt, and the Timeline's marks.
+Ten tests with real touches, on a Simulator: a take on the pad, a system haptic plus a number, the live button in the sheet, Close in the count-in, a sheet that closes in the count-in, a change that stays with no Save, Copy prompt, the Timeline's marks, and Undo after Delete.
 
 ```sh
 xcodebuild test -project Posts.xcodeproj -scheme Posts -destination 'platform=iOS Simulator,name=iPhone 17 Pro'
