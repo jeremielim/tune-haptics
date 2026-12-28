@@ -17,10 +17,11 @@ A pill sits at the bottom of your app. Tap it, and a sheet opens with your own b
 | System haptic | `.sensoryFeedback(…)`, or a `UIFeedbackGenerator` call | A row with the nine system haptics, and a Strength slider for an impact |
 | Number | A constant, such as a gap between two ticks | A slider |
 
-The tuner shows only in Debug builds. A Release build has the calls, and they do nothing: your own code plays.
+The tuner shows only in Debug builds. In a Release build, the tuner is off and your own haptics play.
 
 ### It needs
 
+- Xcode 16.3 or later.
 - iOS 17 or later, and a SwiftUI app.
 - A real iPhone that runs the app from Xcode. The Simulator shows the tuner but plays no haptics.
 
@@ -72,6 +73,17 @@ The tuner shows only in Debug builds. A Release build has the calls, and they do
    }
    ```
 
+   For a pattern in Swift code, add `patterns:` after `ahap:`, with the same taps and holds as your code:
+
+   ```swift
+   patterns: [
+       "knock": [
+           .tap(at: 0, intensity: 0.8, sharpness: 0.4),
+           .hold(at: 0.12, duration: 0.2, intensity: 0.5, sharpness: 0.2)
+       ]
+   ],
+   ```
+
    Give only the lists your app has. A sheet hides the tuner, so add `.tuneHaptics()` to the sheet's content too.
 
 2. Let the tuner go first where the app plays each haptic:
@@ -98,7 +110,7 @@ The tuner plays taps and holds. A sound, a parameter curve or a dynamic paramete
 
 ### Bring the values into your code
 
-Save keeps the values on the iPhone. A script on the Mac brings them into your project. Get the scripts once:
+Save keeps the haptic on the screen, and its numbers, on the iPhone. Save each haptic you change. A script on the Mac brings the saved values into your project. Get the scripts once:
 
 ```sh
 git clone https://github.com/jeremielim/tune-haptics ~/tune-haptics
@@ -116,9 +128,9 @@ Each Save on the iPhone now writes the taps and holds into the `.ahap` file with
 - "Saved" in the tuner means saved on the iPhone. Your code has the values when the script says `Wrote …`.
 - The script does not write over a file that changed after you saved that haptic. `FORCE=1` writes anyway.
 - With more than one iPhone, it takes the newest Save and names the others. `DEVICE=<identifier>` reads from only one.
-- Build the app again after it writes. The tuner then starts from the new file. Your changes to the other haptics stay, also with no Save.
+- Build the app again after it writes. The tuner then starts from the new file. Changes you did not save stay too.
 
-A system haptic, a number and a pattern in Swift code are not in a file. The script names them with their values. Change them by hand, or give them to your coding AI: in the tuner, tap **Copy prompt** (next to Close) and paste it. It has your saved changes, the haptic on the screen, and what to do with them. The skills below do all of this for you.
+A system haptic, a number and a pattern in Swift code are not in a file. The script names them with their values. Change them by hand, or give them to your AI coding tool: in the tuner, tap **Copy prompt** (next to Close) and paste it. It has your saved changes, the haptic on the screen, and what to do with them. The skills below do all of this for you.
 
 ### Try the example
 
@@ -140,15 +152,16 @@ To install them, run this in your project folder:
 npx skills add jeremielim/tune-haptics
 ```
 
-It asks which skills you want and which AI tools get them. It needs Node.js.
+It asks which skills you want and which AI coding tools get them. It needs Node.js.
 
-With no Node.js, clone this repo and copy the three folders. For Claude Code:
+If you do not have Node.js, clone this repo and copy the three folders. For Claude Code, run this in the cloned folder:
 
 ```sh
+mkdir -p ~/.claude/skills
 cp -R skills/review-ios-haptics skills/add-ios-haptics skills/design-haptic-pattern ~/.claude/skills/
 ```
 
-Then ask your AI tool, for example:
+Then ask your AI coding tool, for example:
 
 - "Review the haptics in this app."
 - "Add a haptic for when the upload finishes."
@@ -157,7 +170,7 @@ Then ask your AI tool, for example:
 
 The values are a first version. Tune them on a real iPhone.
 
-`add-ios-haptics` and `design-haptic-pattern` offer the tuner when you ask to feel or polish a haptic. They do not need the Swift package: the AI copies the tuner's one file into your app, writes your values into your code after each Save, and removes the file when you finish.
+`add-ios-haptics` and `design-haptic-pattern` offer the tuner when you ask to feel or polish a haptic. They do not need the Swift package: your AI coding tool copies the tuner's one file into your app, writes your values into your code after each Save, and removes the file when you finish.
 
 The three skills share their rules. The rules live in [`skills/ios-haptics-shared`](skills/ios-haptics-shared), and each skill has a copy, so each one works alone. To change a rule or the tuner, read that folder's README. The tests for the skills are in [`skills/ios-haptics-evals`](skills/ios-haptics-evals).
 
@@ -167,7 +180,7 @@ The three skills share their rules. The rules live in [`skills/ios-haptics-share
 | --- | --- |
 | `Sources/TuneHaptics/TuneHaptics.swift` | The tuner, in one file. The skills copy this same file into an app that does not use the package. |
 | `Tools/save-ahap.sh` | Writes each Save into your `.ahap` files. |
-| `Tools/pull-values.sh` | Copies the tuner's file off the iPhone. `save-ahap.sh` and the coding AI use it. |
+| `Tools/pull-values.sh` | Copies the tuner's file off the iPhone. `save-ahap.sh` and your AI coding tool use it. |
 | `Tests/` | Tests for how the tuner reads an `.ahap` file. Run them on a Simulator from Xcode. |
 | `Example/` | A small app that uses the package, with UI tests for the tuner. |
 | `skills/` | The three haptic skills, their shared rules and their tests. |
