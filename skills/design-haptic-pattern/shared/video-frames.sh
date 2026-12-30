@@ -56,7 +56,8 @@ rm -f "$OUT/$name"-[0-9]*.png
 # The full form writes the sound again. Do not leave the sound of an earlier video.
 [ -n "$START" ] || rm -f "$OUT/sound.wav"
 filters="select='$pick',showinfo${CROP:+,crop=$CROP},scale=$box:force_original_aspect_ratio=decrease"
-filters="$filters,tile=${columns}x$rows:padding=6:color=gray"
+# Wide pink lines: with thin gray ones, the floor of one row looks like a shelf in the next.
+filters="$filters,tile=${columns}x$rows:padding=24:margin=24:color=magenta"
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 ffmpeg -nostdin -hide_banner -nostats -y ${stop[@]+"${stop[@]}"} -i "$VIDEO" -map "0:$track" -vf "$filters" \
@@ -64,6 +65,7 @@ ffmpeg -nostdin -hide_banner -nostats -y ${stop[@]+"${stop[@]}"} -i "$VIDEO" -ma
 
 times=$(sed -nE 's/.*showinfo.* pts_time:([0-9.]+).*/\1/p' "$log")
 [ -n "$times" ] || { echo "No frames in that range." >&2; exit 1; }
+echo "Each sheet has $columns frames in a row. Pink lines divide the frames: each frame is the full picture at one time."
 echo "$times" | awk -v c="$columns" -v r="$rows" -v path="$OUT/$name" '
   { i = NR - 1
     if (i % (c * r) == 0) printf "%s\n%s-%02d.png", (i ? "\n" : ""), path, i / (c * r) + 1

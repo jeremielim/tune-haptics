@@ -4,7 +4,7 @@ These files test the three haptic skills: [`review-ios-haptics`](../review-ios-h
 
 The small run on 2026-11-30 tested the old single `ios-haptics` skill, before the split into three. Its result does not apply to the three skills.
 
-One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. On 2026-12-29, the two video cases (`video-picture-and-sound`, `video-what-fits`) had one informal run each with Claude Opus 4.6, only with the skills. `video-picture-and-sound` passed. `video-what-fits` read the bell as a landing of the ball, and gave it a haptic. Its check `bell-gets-none` was added after that run, and that reply fails it. The other cases, the trigger evals and the feel test have not been run.
+One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. On 2026-12-29, the two video cases had an informal run with Claude Opus 4.6, only with the skills: `video-picture-and-sound` passed 1 of 1, and `video-what-fits` passed 3 of 3. In one of those 3, the reply found only the first of the three contacts, and no check looks for that. The other cases, the trigger evals and the feel test have not been run.
 
 ## What an eval can and cannot tell you
 
