@@ -1,6 +1,6 @@
 ---
 name: design-haptic-pattern
-description: Writes or tunes one custom Core Haptics pattern, an `.ahap` file, for an iOS app. Use when asked for an `.ahap` file, a haptic that follows a sound or an animation, a signature haptic, a texture, to shorten or tune an existing `CHHapticEngine` pattern, or to feel and polish a custom pattern inside the app on an iPhone. To decide if a moment needs a haptic, or to wire one in, use add-ios-haptics. iOS only.
+description: Writes or tunes one custom Core Haptics pattern, an `.ahap` file, for an iOS app. Use when asked for an `.ahap` file, a haptic that follows a sound, an animation or a video, a signature haptic, a texture, to shorten or tune an existing `CHHapticEngine` pattern, or to feel and polish a custom pattern inside the app on an iPhone. To decide if a moment needs a haptic, or to wire one in, use add-ios-haptics. iOS only.
 ---
 
 # Design a haptic pattern
@@ -38,13 +38,17 @@ Then look at the thing on screen, and listen to its sound if it has one. Read [`
 
 Read the app's haptic home and its `.ahap` files. List their rhythms as in "Keep the app's patterns apart" in `pattern-limits.md`. Choose a rhythm that no haptic with a different meaning uses.
 
-## 3. With a sound
+## 3. With a sound or a video
+
+With a video or a screen recording, follow [`shared/video.md`](shared/video.md) first: it gives the contact times, and says what wins when the picture and the sound do not agree. Do it before step 1 when the video is the only place that shows the thing. `video.md` then sets the taps, also for a video with no sound. Do not put the video's `sound.wav` in the pattern: it is a recording of everything that played, not a sound of the app.
+
+The rest of this step is for a sound file with no video, or for a person who asks the haptic to follow the sound of the video.
 
 Put one tap on each strong beat of the sound, at the same time as the beat. The feel keeps the sound's tempo. It does not trace the sound's waveform: Apple's own payment haptic is two plain taps under a longer chime.
 
 Measure the beat times, the loudness and the pitch from the sound file ("Read the dials from the media" in `materials.md`). With no file, ask for them.
 
-To keep the sound and the feel together, put the sound in the pattern as an `AudioCustom` event, at the same `Time` as its tap. The engine then times both. The sound file goes in the app bundle:
+To keep the sound and the feel together, put the app's sound file in the pattern as an `AudioCustom` event, at the same `Time` as its tap. The engine then times both. The sound file goes in the app bundle:
 
 ```json
 { "Event": { "Time": 0.0, "EventType": "AudioCustom", "EventWaveformPath": "sent.wav",
@@ -102,5 +106,6 @@ Else, end your reply with a note for the person:
 3. **Feel it.** The Simulator plays no haptics. The pattern needs a real iPhone, in the real flow of the app, with the sound on.
 4. **Not checked.** You did not feel anything. Say what the pattern is *meant* to feel like. Do not state how it feels as a fact.
 5. **To play it.** If the person asked for the pattern in the app, wire it with `add-ios-haptics` (step 4). It plays the file through one player, behind a switch in the app's settings.
+6. **With a video**, also what the last lines of steps 4 and 5 in [`shared/video.md`](shared/video.md) ask for.
 
 To answer "where does this rule come from?", read [`shared/SOURCES.md`](shared/SOURCES.md).

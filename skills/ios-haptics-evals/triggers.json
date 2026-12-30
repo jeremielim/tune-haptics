@@ -61,6 +61,12 @@
       "skill": "review-ios-haptics"
     },
     {
+      "query": "Watch this screen recording and tell me where a haptic fits",
+      "should_trigger": true,
+      "branch": "review, from a video",
+      "skill": "review-ios-haptics"
+    },
+    {
       "query": "Animate the check mark when the payment is sent",
       "should_trigger": false,
       "near_miss": "feedback, but motion"

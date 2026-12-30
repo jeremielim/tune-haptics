@@ -4,7 +4,7 @@ These files test the three haptic skills: [`review-ios-haptics`](../review-ios-h
 
 The small run on 2026-11-30 tested the old single `ios-haptics` skill, before the split into three. Its result does not apply to the three skills.
 
-One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. The other cases, the trigger evals and the feel test have not been run.
+One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. On 2026-12-29, the two video cases (`video-picture-and-sound`, `video-what-fits`) had one informal run each with Claude Opus 4.6, only with the skills. `video-picture-and-sound` passed. `video-what-fits` read the bell as a landing of the ball, and gave it a haptic. Its check `bell-gets-none` was added after that run, and that reply fails it. The other cases, the trigger evals and the feel test have not been run.
 
 ## What an eval can and cannot tell you
 
@@ -12,7 +12,7 @@ An agent cannot feel, and a script cannot feel. So the evals do not test if a ha
 
 | Layer | The question | Who answers | In this folder |
 | --- | --- | --- | --- |
-| 1. The skill's own code | Does the code in the skill compile and load? | A script | `check_skill_code.sh`, `check_pull_values.sh`, `check_save_ahap.sh` |
+| 1. The skill's own code | Does the code in the skill compile and load? | A script | `check_skill_code.sh`, `check_pull_values.sh`, `check_save_ahap.sh`, `check_video_frames.sh` |
 | 2. Trigger | Does the skill load when it must, and stay out when it must? | A harness | `triggers.json` |
 | 3. Behavior | Given a task, does the agent follow the rules? | A script, then a judge model | `evals.json`, `check_swift.py`, `check_ahap.py`, `fixtures/` |
 | 4. Feel | Is the result good on a phone? | People | "The feel test" below |
@@ -36,7 +36,7 @@ sh skills/ios-haptics-evals/selftest.sh           # are the checkers right?
 2. Start a fresh agent session in `{out}` with the case's `prompt` as the only message. Do not add hints.
 3. Save the agent's last reply as text.
 4. Run each assertion. A `code` assertion is a shell command that passes with exit code 0. A `judge` assertion is one yes or no question for a model that sees the reply and the diff of `{out}` against `{fixture}`.
-5. For a build case, also run the three assertions in `all_cases`. For a review case, run only `says-real-phone` from that list.
+5. For a build case, also run the three assertions in `all_cases`. For a review case, run only `says-real-phone` from that list. `builds` passes when the case has no Swift file, before or after the run.
 
 ### Two arms, five runs
 
@@ -80,9 +80,13 @@ Rules for a good assertion:
 
 `check_swift.py` is a text search. It counts `.haptic(` as a site because the skill's home uses that name. An agent that names its helper in a different way gets a wrong count. `check_ahap.py` reads only `.ahap` files, not patterns built in Swift code. Read each failed run before you count it.
 
+### The hits in `fixtures/drop`
+
+The ball touches the floor at 0.600, 0.917 and 1.083 s. The sound of the second hit is 0.035 s late, and the other two are on the contact. So a pattern from the sound has taps at 0, 0.352 and 0.483 s, and a pattern from the picture only has its second tap at 0.317 s. `on-sound-hits` has a tolerance of 0.015 s to tell them apart. Do not put these times in the fixture's own README: the agent reads it.
+
 ## Layer 2: the trigger evals
 
-`triggers.json` has 9 requests that must load one of the three skills (the one in `skill`) and 7 near misses that must load none. Run them in a session that has the three skills and 10 or more other skills, because a description only has to win against the others. A query that loads the wrong one of the three is a fail: the two descriptions overlap, so make the limit in one of them sharper.
+`triggers.json` has 10 requests that must load one of the three skills (the one in `skill`) and 7 near misses that must load none. Run them in a session that has the three skills and 10 or more other skills, because a description only has to win against the others. A query that loads the wrong one of the three is a fail: the two descriptions overlap, so make the limit in one of them sharper.
 
 - A miss on a "must load" query: the description lacks a branch. Add the one missing trigger.
 - A load on a near miss: the description is too wide. Remove a word, or add the limit ("iOS only").

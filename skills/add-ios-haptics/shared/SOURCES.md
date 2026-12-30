@@ -16,6 +16,7 @@ The rules come from the haptic guides of Apple, Google and Meta, read in full on
 | Signature moments: the three kinds and the tests. | The skills' own definition. Apple HIG only says that apps that are not games "might also use custom haptics to provide a richer, more delightful experience". |
 | Materials: four dials, read from the look, the motion and the sound. | The idea that feel, look and sound agree is **shared** (see the row on weight and material). The dials, and the link to materials in 3D graphics, are the skills' own. |
 | Style: realistic, stylized, minimal. | The skills' own. No guide names it. |
+| Video: the picture decides if, the sound decides when. | The skills' own. It follows from "make the cause clear" and "sound and feel land together". |
 | Strength by how often. A failure is stronger than a success. A press is stronger than a release. | Android ("Correlate event importance and frequency with strength"), Android Open Source Project haptics UX design, Meta. |
 | A tap for a confirmation. A buzz for alarms and calls. | Android ("Favor rich and clear haptics over buzzy haptics"), Apple HIG ("prefer playing short haptics that complement discrete events"). |
 | Sound and feel land together. Same tempo, not the same waveform. | **Shared.** Android, Apple WWDC 2019 (the payment example) and 2021, Meta ("Play in sync"). |
@@ -41,6 +42,7 @@ The guides give almost no numbers. These are the skills' own starting values. A 
 | Intensity steps of 0.25 or more; rhythm first | Studies of vibration patterns ("tactons") report that people tell about 3 levels of strength apart on a phone, and tell rhythms apart best. Read only as summaries. |
 | 0.5 s, 0.3 s, 4 events, the ramp values (`pattern-limits.md`) | The skills' defaults, set so the system-like patterns in hapcha's own templates pass. |
 | A celebration of 1.5 s and 8 events at most | The skills' own starting values. |
+| 0.05 s between a sound and its contact (`video.md`) | The same studies as the gap of about 50 ms between sound and feel. |
 | All values in `materials.md` | The skills' own starting values. Not measured on a phone. |
 | The "meant to feel like" table (`design-haptic-pattern`) | The skills' defaults. The values for the system feedbacks are hapcha's approximations, not Apple's numbers. |
 

@@ -167,6 +167,9 @@ Then ask your AI coding tool, for example:
 - "Add a haptic for when the upload finishes."
 - "Make a custom haptic for when the card lands. Make it cartoony."
 - "Make a haptic that goes with `chime.wav`."
+- "Look at `demo.mov` and tell me which haptics fit."
+
+For a video, the AI looks at the frames as pictures. This needs `ffmpeg` (`brew install ffmpeg`). A screen recording at 60 frames each second works best.
 
 The values are a first version. Tune them on a real iPhone.
 

@@ -2,7 +2,7 @@
 # Checks the haptic skills' own code: the Swift in add-ios-haptics/ios-apis.md
 # must compile for iOS 17, the tuner must compile in every kind of app and leave only
 # its calls in a Release build, pull-values.sh must read the right device, save-ahap.sh
-# must write the right .ahap file, the .ahap examples must load as Core Haptics patterns,
+# must write the right .ahap file, video-frames.sh must give the right frame times, the .ahap examples must load as Core Haptics patterns,
 # each skill's shared/ folder must be the same as ios-haptics-shared/, and the tuner there
 # must be the same as the one in the Swift package (Sources/TuneHaptics).
 # Run from any folder: sh skills/ios-haptics-evals/check_skill_code.sh
@@ -13,7 +13,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 for skill in review-ios-haptics add-ios-haptics design-haptic-pattern; do
-  for file in rules.md pattern-limits.md materials.md SOURCES.md; do
+  for file in rules.md pattern-limits.md materials.md video.md video-frames.sh SOURCES.md; do
     if ! cmp -s "$skills/ios-haptics-shared/$file" "$skills/$skill/shared/$file"; then
       echo "SHARED FAILED: $skill/shared/$file differs. Run: sh skills/ios-haptics-shared/sync.sh"
       exit 1
@@ -125,6 +125,7 @@ echo "Tuner: a Release build has only the calls"
 
 bash "$here/check_pull_values.sh"
 bash "$here/check_save_ahap.sh"
+bash "$here/check_video_frames.sh"
 
 cat > "$work/load.swift" <<'SWIFT'
 import CoreHaptics

@@ -45,14 +45,15 @@ A curve scales every event in the pattern, not only its hold. When another hit f
 | Media | Hardness from | Force from | Timing from |
 | --- | --- | --- | --- |
 | A still image, or UI | Shape and material | Size | One tap, at contact |
-| An animation or a video | Shape and material | Size, and the speed at the hit | The frames of contact. A bounce is one tap for each contact, each one weaker and sooner than the last. |
+| An animation or a video | Shape and material | Size, and the speed at the hit | The frames of contact. A bounce is one tap for each contact that fits the limits, each one weaker and sooner than the last. |
 | A sound | Where most of its energy is: low (a bass, a thump) is soft, high (a click, a bell) is hard | How loud each hit is, next to the loudest hit | The start of each hit |
 | A drag | The surface under the finger | The finger's speed, or how far it pulls | The distance moved |
 
 - **Pitch does not set force.** A quiet bass note is soft and weak. A loud bell is hard and strong. People hear deep bass as quieter than its level, so a bass hit may go one intensity step up.
 - **A slow start is a hold, not a tap.** A swell that has no clear hit becomes a hold with a ramp.
 - **Measure a sound file, do not guess from its name.** Find the start, the peak level and the main frequencies of each hit. When you cannot, ask the person.
-- **Picture and sound together:** take the timing and the hardness from the sound, and the size from the picture.
+- **Picture and sound together:** take the timing and the hardness from the sound, and the size from the picture. When they do not agree, use "Picture, sound and code" in [`video.md`](video.md).
+- **A video file or a screen recording:** follow [`video.md`](video.md) to read its frames.
 
 ## Style
 
