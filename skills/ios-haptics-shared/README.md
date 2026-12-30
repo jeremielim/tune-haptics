@@ -28,6 +28,8 @@ Each skill has a copy of these files in its own `shared/` folder, so each skill 
 | `rules.md` | Verdicts, system feedback, wiring and the checks. |
 | `pattern-limits.md` | The limits for a custom pattern. |
 | `materials.md` | How to get a custom pattern's values from an image, a motion, a sound or a drag, and from the app's style. |
+| `video.md` | How to find the moments in a video or a screen recording, and what wins when picture and sound do not agree. |
+| `video-frames.sh` | Turns a video into sheets of frames, with the time of each frame. Needs `ffmpeg`. |
 | `SOURCES.md` | Where each rule comes from. |
 | `tuner/tuner.md` | Feel and polish haptics in the app: the steps for the agent. Only in `add-ios-haptics` and `design-haptic-pattern`. |
 | `tuner/TuneHaptics.swift` | A copy of the tuner from the Swift package (see below). The agent copies it into the app, as a temporary file: one sheet with the app's own button at the top, a Pad and a Timeline for a custom pattern, a row to pick a system haptic, and a slider for each number. It holds several haptics at once. |

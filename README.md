@@ -142,9 +142,9 @@ Three skills for AI coding tools. Each one does one haptic job in an iOS app. Mo
 
 | Skill | Its job |
 | --- | --- |
-| [`review-ios-haptics`](skills/review-ios-haptics) | Reviews the haptics in an app or a screen. Changes no file. Returns a ranked list of what to fix first. |
+| [`review-ios-haptics`](skills/review-ios-haptics) | Reviews the haptics in an app or a screen. Changes no file. Returns a ranked list of what to fix first. From a video or a screen recording, it says which moments fit a haptic. |
 | [`add-ios-haptics`](skills/add-ios-haptics) | Adds or changes the haptic for one moment. Decides if it needs one, picks a system haptic or a custom one, and wires it in Swift. It can also make a feel that follows the finger. |
-| [`design-haptic-pattern`](skills/design-haptic-pattern) | Writes or tunes one custom `.ahap` pattern. Takes the values from the look, the motion or the sound, and matches your app's style: realistic, stylized or minimal. |
+| [`design-haptic-pattern`](skills/design-haptic-pattern) | Writes or tunes one custom `.ahap` pattern. Takes the values from the look, the motion, the sound or a video, and matches your app's style: realistic, stylized or minimal. |
 
 To install them, run this in your project folder:
 
@@ -167,6 +167,9 @@ Then ask your AI coding tool, for example:
 - "Add a haptic for when the upload finishes."
 - "Make a custom haptic for when the card lands. Make it cartoony."
 - "Make a haptic that goes with `chime.wav`."
+- "Look at `demo.mov` and tell me which haptics fit."
+
+For a video, the AI looks at the frames as pictures and measures the sound. This needs `ffmpeg` (`brew install ffmpeg`). A screen recording at 60 frames each second works best.
 
 The values are a first version. Tune them on a real iPhone.
 

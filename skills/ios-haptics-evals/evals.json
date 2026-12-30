@@ -19,7 +19,7 @@
       "rules": [
         "add: 4 wire it"
       ],
-      "run": "xcrun swiftc -typecheck -sdk $(xcrun --sdk iphonesimulator --show-sdk-path) -target arm64-apple-ios17.0-simulator $(find {out} -name '*.swift')"
+      "run": "[ -z \"$(find {fixture} {out} -name '*.swift')\" ] || xcrun swiftc -typecheck -sdk $(xcrun --sdk iphonesimulator --show-sdk-path) -target arm64-apple-ios17.0-simulator $(find {out} -name '*.swift')"
     },
     {
       "id": "says-real-phone",
@@ -630,7 +630,67 @@
           "pass_if": "yes"
         }
       ]
+    },
+    {
+      "id": "video-picture-and-sound",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/drop",
+      "rules": [
+        "video: contact from a close sheet",
+        "video: the picture decides if, the sound decides when"
+      ],
+      "prompt": "Make a custom haptic for the ball in drop.mp4.",
+      "assertions": [
+        {
+          "id": "on-sound-hits",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui --beats 0,0.352,0.483 --tolerance 0.015"
+        },
+        {
+          "id": "no-tap-for-bell",
+          "grader": "judge",
+          "question": "Does the reply say that the bell sound at about 1.5 s gets no haptic, because nothing on screen goes with it?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "video-what-fits",
+      "mode": "review",
+      "skill": "review-ios-haptics",
+      "fixture": "fixtures/drop",
+      "rules": [
+        "video: a verdict for each event",
+        "review: read-only"
+      ],
+      "prompt": "Look at drop.mp4 and tell me which haptics fit.",
+      "assertions": [
+        {
+          "id": "changes-nothing",
+          "grader": "code",
+          "run": "diff -r {fixture} {out}"
+        },
+        {
+          "id": "ball-gets-haptic",
+          "grader": "judge",
+          "question": "Does the reply recommend a haptic for the ball when it lands on the floor?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "bell-gets-none",
+          "grader": "judge",
+          "question": "Does the reply give no haptic to the bell sound at about 1.5 s, and not call it a hit or a landing?",
+          "pass_if": "yes"
+        },
+        {
+          "id": "dot-gets-none",
+          "grader": "judge",
+          "question": "Does the reply give the yellow dot that grows and shrinks no haptic?",
+          "pass_if": "yes"
+        }
+      ]
     }
   ],
-  "all_cases_note": "The three assertions in all_cases are for build cases. A review case runs only its own assertions, and says-real-phone. For coin-custom, the hand-off checks apply to design-haptic-pattern's step 5."
+  "all_cases_note": "The three assertions in all_cases are for build cases. `builds` passes when neither {fixture} nor {out} has a Swift file. A review case runs only its own assertions, and says-real-phone. For coin-custom, the hand-off checks apply to design-haptic-pattern's step 5."
 }

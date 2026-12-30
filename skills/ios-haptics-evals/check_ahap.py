@@ -2,7 +2,7 @@
 """Checks an .ahap file against the limits in ios-haptics-shared/pattern-limits.md.
 
     python3 check_ahap.py Pattern.ahap [--kind ui|alert|texture|celebration]
-                          [--beats 0,0.18] [--differs-from Other.ahap]
+                          [--beats 0,0.18] [--tolerance 0.03] [--differs-from Other.ahap]
                           [--sharpness 0,0.4]
 
 Prints one line for each limit, then exits 0 when all pass and 1 when one fails.
@@ -88,7 +88,7 @@ def has_ramp(hold, curves):
     return False
 
 
-def check(path, kind, beats, other, sharpness=None):
+def check(path, kind, beats, other, sharpness=None, tolerance=BEAT_TOLERANCE):
     data, events, curves = load(path)
     results = []
 
@@ -146,7 +146,7 @@ def check(path, kind, beats, other, sharpness=None):
 
     if beats:
         starts = [e["time"] for e in haptic]
-        missed = [b for b in beats if not any(abs(b - s) <= BEAT_TOLERANCE for s in starts)]
+        missed = [b for b in beats if not any(abs(b - s) <= tolerance + EPSILON for s in starts)]
         add("on the beats", not missed, f"no event at {missed}" if missed else f"an event on each of {beats}")
 
     if sharpness:
@@ -168,13 +168,15 @@ def main():
     parser.add_argument("file")
     parser.add_argument("--kind", choices=["ui", "alert", "texture", "celebration"], default="ui")
     parser.add_argument("--beats", help="times of the sound's beats in seconds, with commas: 0,0.18")
+    parser.add_argument("--tolerance", type=float, default=BEAT_TOLERANCE,
+                        help="how far an event can be from its beat, in seconds")
     parser.add_argument("--differs-from", dest="other", help="another .ahap file that must have a different rhythm")
     parser.add_argument("--sharpness", help="the range that each tap's sharpness must be in: 0,0.4")
     args = parser.parse_args()
     sharpness = [float(v) for v in args.sharpness.split(",")] if args.sharpness else None
     beats = [float(b) for b in args.beats.split(",")] if args.beats else []
     try:
-        results = check(args.file, args.kind, beats, args.other, sharpness)
+        results = check(args.file, args.kind, beats, args.other, sharpness, args.tolerance)
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"FAIL  valid file: cannot read {args.file}: {error}")
         return 1

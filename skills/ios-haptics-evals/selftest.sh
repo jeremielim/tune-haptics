@@ -16,6 +16,8 @@ expect fail "5 close taps"                      python3 check_ahap.py selftest/r
 expect pass "long hold with a ramp, as an alert" python3 check_ahap.py selftest/alarm-good.ahap --kind alert
 expect fail "same rhythm as itself"             python3 check_ahap.py selftest/coin-good.ahap --differs-from selftest/coin-good.ahap
 expect pass "rhythm differs from the rattle"    python3 check_ahap.py selftest/coin-good.ahap --differs-from selftest/rattle-bad.ahap
+expect pass "drop pattern, on the sound's hits"  python3 check_ahap.py selftest/drop-good.ahap --kind ui --beats 0,0.352,0.483 --tolerance 0.015
+expect fail "drop pattern, from the picture only" python3 check_ahap.py selftest/drop-picture-bad.ahap --kind ui --beats 0,0.352,0.483 --tolerance 0.015
 
 expect pass "a celebration of 0.9 s"             python3 check_ahap.py selftest/goal-good.ahap --kind celebration
 expect fail "the same pattern as a UI haptic"    python3 check_ahap.py selftest/goal-good.ahap --kind ui

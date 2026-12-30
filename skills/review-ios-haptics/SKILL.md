@@ -1,6 +1,6 @@
 ---
 name: review-ios-haptics
-description: Reviews the haptics in an iOS app, screen or flow, read-only. Use when asked to review, audit or check haptics, to find where haptics are missing or wrong, or when a request for haptics names a wide scope ("every button", "this screen", "make the app feel better"). For one named moment use add-ios-haptics. iOS only.
+description: Reviews the haptics in an iOS app, screen or flow, read-only. Use when asked to review, audit or check haptics, to find where haptics are missing or wrong, to say which haptics fit a video or a screen recording, or when a request for haptics names a wide scope ("every button", "this screen", "make the app feel better"). For one named moment use add-ios-haptics. iOS only.
 ---
 
 # Review iOS haptics
@@ -10,6 +10,8 @@ One job: read the haptics in scope and write a report. A review is read-only. It
 A wide request ("haptics on every button", "make this screen feel premium") is a review, not a build. The right answer is mostly removals and a few additions. The person sees the list and chooses before any code changes.
 
 Read [`shared/rules.md`](shared/rules.md) first. It defines a **moment** and a **site**, and it has every rule that this review checks.
+
+**With a video or a screen recording**, follow [`shared/video.md`](shared/video.md) to find the moments. With the code too, use both: the video shows the contact, and the code shows the cause and the line. With no code, skip steps 2 and 3: reply with the table in step 4 of `video.md`, say that you did not read code, say that you cannot feel and that the Simulator plays no haptics, and ask which rows to do.
 
 ## 1. List the moments and the sites
 

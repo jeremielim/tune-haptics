@@ -24,6 +24,8 @@ Use "Verdicts" in `rules.md`, with its two tests. The default verdict is *none*.
 
 When the verdict is *none*, do not add the haptic. Say why in one line, and name the better feedback for the moment (a change on screen, a sound). If the person then asks again, add it.
 
+When the person gives a video of the moment, follow [`shared/video.md`](shared/video.md) to find the contact.
+
 **Done when** the moment has a verdict and a one-line reason.
 
 ## 2. Pick the feedback
