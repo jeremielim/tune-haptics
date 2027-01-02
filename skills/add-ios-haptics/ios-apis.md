@@ -6,7 +6,12 @@ All the Swift on this page compiles for iOS 17.
 
 ## The home
 
-One file, `Haptics.swift`. The cases are the app's events. The feel of each event is set in one place. An event plays a system feedback or a custom pattern, never both. The call site does not know which.
+One file, `Haptics.swift`. An event plays a system feedback or a custom pattern, never both. The call site does not know which.
+
+The code below has one custom event, `messageSent`. Copy only what the app needs, because the home does not compile without `PatternPlayer`:
+
+- **No event is marked custom:** leave out each part with the comment `custom only`.
+- **An event is marked custom:** keep those parts, and copy `PatternPlayer` from "Core Haptics" below too.
 
 ```swift
 import SwiftUI
@@ -17,7 +22,7 @@ enum Haptic {
     case uploadFailed
     case volumeStepped
     case tileSnapped
-    case messageSent
+    case messageSent   // custom only
 
     /// The system feedback for the event. Nil for an event marked custom.
     var feedback: SensoryFeedback? {
@@ -26,10 +31,11 @@ enum Haptic {
         case .uploadFailed: .error
         case .volumeStepped: .selection
         case .tileSnapped: .impact(weight: .medium)
-        case .messageSent: nil
+        case .messageSent: nil   // custom only
         }
     }
 
+    // custom only: `patternName`
     /// The `.ahap` file for an event marked custom. Nil for all other events.
     /// Custom reason: the send sound has a two-beat rhythm that one system feedback cannot follow.
     var patternName: String? {
@@ -49,7 +55,7 @@ extension View {
     /// Plays the haptic that `choose` returns for the new value, or none.
     func haptic<T: Equatable>(trigger: T, _ choose: @escaping (T) -> Haptic?) -> some View {
         sensoryFeedback(trigger: trigger) { _, new in choose(new)?.feedback }
-            .onChange(of: trigger) { _, new in
+            .onChange(of: trigger) { _, new in   // custom only: this `.onChange`
                 if let name = choose(new)?.patternName {
                     PatternPlayer.shared.play(name)
                 }
@@ -111,15 +117,9 @@ struct TileSlot: View {
 }
 ```
 
-A moment that happens many times a minute takes a lower intensity:
-
-```swift
-let frequentTick = SensoryFeedback.impact(weight: .light, intensity: 0.5)
-```
-
 ## UIKit
 
-Keep the generator alive, call `prepare()` when the interaction starts, and play at contact. A generator made and fired in the same line is not prepared, so the feel comes late.
+Keep the generator alive, call `prepare()` when the interaction starts, and play at contact.
 
 ```swift
 import UIKit
@@ -211,7 +211,7 @@ final class PatternPlayer {
 }
 ```
 
-To add a custom pattern, add the event to the home, return `nil` from `feedback` and return the file name from `patternName`. The `.haptic` modifier then plays the pattern through this player, and plays no system feedback for that event. Give the event a custom pattern only for one of the reasons in "When a moment goes custom" in [`shared/rules.md`](shared/rules.md). Write the reason in a comment.
+To add a custom pattern, add the event to the home, return `nil` from `feedback` and return the file name from `patternName`. Write the reason it is custom in a comment.
 
 ## A feel that follows the finger
 
@@ -305,7 +305,7 @@ In UIKit, call `began`, `moved` and `ended` from the states of the gesture recog
 
 ## Sound in the pattern
 
-Add the sound file to the app target with the `.ahap` file. The `design-haptic-pattern` skill puts the sound in the pattern.
+Add the sound file to the app target with the `.ahap` file.
 
 ## Screens that record
 

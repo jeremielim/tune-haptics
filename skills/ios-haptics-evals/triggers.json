@@ -67,6 +67,12 @@
       "skill": "review-ios-haptics"
     },
     {
+      "query": "I want to feel the favorite button's haptic on my iPhone and tune it there",
+      "should_trigger": true,
+      "branch": "tune a system haptic by feel",
+      "skill": "add-ios-haptics"
+    },
+    {
       "query": "Animate the check mark when the payment is sent",
       "should_trigger": false,
       "near_miss": "feedback, but motion"

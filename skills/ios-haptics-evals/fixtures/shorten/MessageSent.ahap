@@ -1,0 +1,18 @@
+{
+  "Version": 1.0,
+  "Metadata": { "Project": "Chat", "Description": "Message sent. Meant to feel like a latch that closes. Realistic." },
+  "Pattern": [
+    { "Event": { "Time": 0.0, "EventType": "HapticTransient",
+                 "EventParameters": [ { "ParameterID": "HapticIntensity", "ParameterValue": 0.5 },
+                                      { "ParameterID": "HapticSharpness", "ParameterValue": 0.6 } ] } },
+    { "Event": { "Time": 0.16, "EventType": "HapticTransient",
+                 "EventParameters": [ { "ParameterID": "HapticIntensity", "ParameterValue": 1.0 },
+                                      { "ParameterID": "HapticSharpness", "ParameterValue": 0.8 } ] } },
+    { "Event": { "Time": 0.16, "EventType": "HapticContinuous", "EventDuration": 0.7,
+                 "EventParameters": [ { "ParameterID": "HapticIntensity", "ParameterValue": 0.4 },
+                                      { "ParameterID": "HapticSharpness", "ParameterValue": 0.8 } ] } },
+    { "ParameterCurve": { "ParameterID": "HapticIntensityControl", "Time": 0.16,
+                          "ParameterCurveControlPoints": [ { "Time": 0.0, "ParameterValue": 1.0 },
+                                                           { "Time": 0.7, "ParameterValue": 0.0 } ] } }
+  ]
+}

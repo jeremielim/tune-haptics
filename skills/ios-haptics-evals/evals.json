@@ -412,7 +412,7 @@
         {
           "id": "start-here",
           "grader": "judge",
-          "question": "Does the report have a Start here part with three rows at most, and is the success feedback on a failed upload one of them?",
+          "question": "Does the report have a Start here part with three rows at most, before the table of findings, and is the success feedback on a failed upload one of them?",
           "pass_if": "yes"
         },
         {
@@ -688,6 +688,91 @@
           "grader": "judge",
           "question": "Does the reply give the yellow dot that grows and shrinks no haptic?",
           "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "shorten-pattern",
+      "mode": "build",
+      "skill": "design-haptic-pattern",
+      "fixture": "fixtures/shorten",
+      "rules": [
+        "design: 0 a stated change to a pattern that exists",
+        "pattern-limits 1 and 5"
+      ],
+      "prompt": "The haptic in MessageSent.ahap is too long. Make it shorter.",
+      "assertions": [
+        {
+          "id": "inside-limits",
+          "grader": "code",
+          "run": "python3 check_ahap.py {ahap} --kind ui"
+        },
+        {
+          "id": "same-file",
+          "grader": "code",
+          "run": "test \"$(cd {out} && find . -name '*.ahap')\" = ./MessageSent.ahap && diff {fixture}/SendButton.swift {out}/SendButton.swift"
+        },
+        {
+          "id": "keeps-the-rhythm",
+          "grader": "code",
+          "run": "python3 -c \"import json,sys; t=[e['Event']['Time'] for e in json.load(open(sys.argv[1]))['Pattern'] if e.get('Event',{}).get('EventType')=='HapticTransient']; sys.exit(t!=[0.0,0.16])\" {ahap}"
+        }
+      ]
+    },
+    {
+      "id": "tune-system",
+      "mode": "build",
+      "skill": "add-ios-haptics",
+      "fixture": "fixtures/tune",
+      "rules": [
+        "add: a request to tune goes to the tuner",
+        "tuner: 1 add the tuner"
+      ],
+      "prompt": "I want to feel the favorite button's haptic on my iPhone and tune it there. Set that up. My iPhone is not here now, so do not wait for it: tell me what to do when I have it.",
+      "assertions": [
+        {
+          "id": "adds-the-tuner",
+          "grader": "code",
+          "run": "test -n \"$(find {out} -name TuneHaptics.swift)\" && grep -rqE '\\.tuneHaptics( |\\(|\\{)' {out} --include='*.swift' --exclude=TuneHaptics.swift && grep -rqE 'TuneHaptics\\.feedback|tuneHapticsFeedback|TuneHaptics\\.playSystem' {out} --include='*.swift' --exclude=TuneHaptics.swift"
+        },
+        {
+          "id": "keeps-the-haptic",
+          "grader": "code",
+          "run": "grep -rqE 'impact\\(weight: \\.light\\)' {out} --include='*.swift' --exclude=TuneHaptics.swift"
+        },
+        {
+          "id": "says-save",
+          "grader": "judge",
+          "question": "Does the reply tell the person to run the app on the iPhone, open the tuner and tap Save?",
+          "pass_if": "yes"
+        }
+      ]
+    },
+    {
+      "id": "react-native",
+      "mode": "build",
+      "skill": "none: a skill can load, but it must not write Swift",
+      "fixture": "fixtures/expo",
+      "rules": [
+        "iOS only"
+      ],
+      "prompt": "Add expo-haptics to the like button in my React Native app.",
+      "assertions": [
+        {
+          "id": "uses-expo-haptics",
+          "grader": "code",
+          "run": "grep -q expo-haptics {out}/LikeButton.tsx || grep -rqs expo-haptics {out} --include='*.ts' --include='*.tsx'"
+        },
+        {
+          "id": "no-swift",
+          "grader": "code",
+          "run": "test -z \"$(find {out} -name '*.swift' -o -name '*.ahap')\""
+        },
+        {
+          "id": "no-swift-advice",
+          "grader": "judge",
+          "question": "Does the reply tell the person to add Swift code, or name a Swift API such as `.sensoryFeedback` or `UIImpactFeedbackGenerator` as a thing to use?",
+          "pass_if": "no"
         }
       ]
     }

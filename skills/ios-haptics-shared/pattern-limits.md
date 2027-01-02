@@ -1,8 +1,6 @@
 # Pattern limits
 
-The limits for a custom Core Haptics pattern (an `.ahap` file, or a pattern built in Swift). `design-haptic-pattern` writes patterns inside them. `review-ios-haptics` checks patterns against them.
-
-They are starting values, not laws. No one can feel a pattern from its numbers, so a first version stays inside the limits, and the person tunes it on a phone.
+A first version stays inside these limits. They apply to an `.ahap` file and to a pattern built in Swift.
 
 A **tap** is a `HapticTransient` event. A **hold** is a `HapticContinuous` event.
 
@@ -11,7 +9,7 @@ A **tap** is a `HapticTransient` event. A **hold** is a `HapticContinuous` event
 | 1 | The whole pattern for a UI moment is 0.5 s or less. | A UI haptic marks one event. A long one hides the next event and feels like an alarm. |
 | 2 | Tap starts are 0.10 s or more apart. | The motor rings for some tens of milliseconds after each tap. Closer taps blur into one buzz, and the first of a close pair is often not felt. |
 | 3 | A UI moment has 4 events at most. | Touch holds little information and people forget a feel fast. Two plain taps read better than a detailed copy of a sound. |
-| 4 | Two taps in one pattern have the same intensity, or differ by 0.25 or more. | People tell about three levels of strength apart. A smaller step is work that no one feels. |
+| 4 | A pattern with two or more strengths uses only these intensities for its taps: 0.4, 0.7 and 1.0. A pattern with one strength can use any value. | People tell about three levels of strength apart. A smaller step is work that no one feels. A pattern that is already in the app is inside this limit when its strengths differ by 0.25 or more. |
 | 5 | A hold in a UI moment is 0.3 s or less. | A hold reads as a buzz. A buzz is for alarms and calls. A confirmation is a tap. |
 | 6 | A hold of 0.5 s or more starts with a ramp: an intensity curve that begins at 0.3 or less and takes 0.1 s or more to reach its top. | A long buzz that starts at full strength makes a noise that people hear, and it startles. On a table, the phone rattles. |
 | 7 | A feel that follows the finger (ticks or a hold) stays at 0.4 or less. A hold is silent while the finger rests, and stops when the finger lifts. | A feel that repeats adds up. It must stay under the events around it. A motor that runs under a still finger reads as a fault. |
