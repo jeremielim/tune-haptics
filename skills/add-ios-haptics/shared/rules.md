@@ -1,8 +1,6 @@
 # iOS haptic rules
 
-The rules that the three haptic skills share: `review-ios-haptics`, `add-ios-haptics` and `design-haptic-pattern`. Each skill says which sections to read.
-
-You cannot feel. A hand on a real iPhone is the only judge of a haptic. Your job is a restrained, correct first version, and a report that tells the person what to feel and what to tune.
+You cannot feel. A hand on a real iPhone is the only judge of a haptic.
 
 A **moment** is one event in the app that a person causes or waits for. A **site** is one place in the code that plays a haptic.
 
@@ -41,12 +39,12 @@ Give each moment a **verdict** from this table. The default verdict is *none*: a
 
 Then apply two tests to each "Haptic" verdict:
 
-- **The 100th time.** Picture the 100th time today. If the haptic is noise by then, the verdict is *none*.
+- **The 100th time.** Picture the 100th time today. When the person causes each one, keep the verdict and take the strength from "how often" in "System feedback": a light tick under the finger still helps at the 100th step, and a strong one wears people out. When the person does not cause each one (an autosave, a sync), the verdict is *none*.
 - **One per event.** One event gets one haptic at most. When one action plays two haptics close together (a tap and then its result), keep the one that carries the outcome. A drag that crosses many steps gets one tick for each step: each step is its own event.
 
 ## System feedback
 
-A system feedback is the first choice for every kept moment. People know these feels from the rest of iOS, they need no tuning, and they follow the person's system setting. Use each one only for its meaning: `.success` for a tap that only selects a thing teaches people that success means nothing.
+A system feedback is the first choice for every kept moment. People know these feels from the rest of iOS. Use each one only for its meaning: `.success` for a tap that only selects a thing teaches people that success means nothing.
 
 | The moment is | SwiftUI `SensoryFeedback` | UIKit |
 | --- | --- | --- |
@@ -76,8 +74,6 @@ Set strength by how often the moment happens, so that rare events stay special:
 
 A failure feels stronger than a success, and a press feels stronger than a release. Keep those orders when you choose.
 
-`.start`, `.stop`, `.increase`, `.decrease` and `.levelChange` compile for iOS and play nothing on iPhone. Use the rows above.
-
 ### When a moment goes custom
 
 A moment gets a custom Core Haptics pattern only for one of these reasons. State the reason.
@@ -106,9 +102,9 @@ A signature feel is a brand choice, so the person makes it. When they did not as
 
 ## Wiring
 
-- **One home.** Put every haptic in one file, as an enum of app events: `Haptic.uploadFinished`, not `.success` at the call site. The same event then feels the same on every screen, and the person tunes one line. If the project has such a file, extend it. If other call sites play feedback directly for the same kind of event as yours (a second "save", a second "delete"), move them into the home too, so the event has one feel. Name the remaining direct call sites in the hand-off.
+- **One home.** Put every haptic in one file, as an enum of app events: `Haptic.uploadFinished`, not `.success` at the call site. The same event then feels the same on every screen. If the project has such a file, extend it. If other call sites play feedback for the same kind of event as yours (a second "delete", on a different screen and for a different thing), move them into the home too and give them the same feedback, so the event has one feel. Name the remaining direct call sites in the hand-off.
 - **Fire at contact.** The haptic plays on the frame where the thing happens on screen: the mark lands, the tile meets its slot, the result shows. A haptic at touch-down for an outcome that shows 0.4 s later breaks the link between cause and feel. For a network result, fire when the result is drawn.
-- **Prepare in UIKit.** Call `prepare()` when the interaction starts (touch-down, drag start), and play at contact. The motor needs time to wake. Without it the feel comes late.
+- **Prepare in UIKit.** Call `prepare()` when the interaction starts (touch-down, drag start), and play at contact. Without it the feel comes late.
 - **Sound and feel land together.** When the moment has a sound, start both in the same call. For a custom pattern, put the sound in the pattern as an `AudioCustom` event so one engine times both. People notice a gap from about 50 ms.
 - **A visible twin.** Every haptic has a change on screen that says the same thing: a check mark, a color, a line of text. An iPad has no haptic motor (only an Apple Pencil Pro plays some), and some people turn haptics off. A sound can also be the twin, but silent mode mutes it, so a change on screen is the safer choice.
 - **A switch for custom patterns.** System feedback follows the System Haptics setting. Do not assume a Core Haptics pattern does. Gate custom patterns with a setting in the app.

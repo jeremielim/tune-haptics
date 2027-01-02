@@ -4,7 +4,22 @@ These files test the three haptic skills: [`review-ios-haptics`](../review-ios-h
 
 The small run on 2026-11-30 tested the old single `ios-haptics` skill, before the split into three. Its result does not apply to the three skills.
 
-One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. On 2026-12-29, the two video cases had an informal run with Claude Opus 4.6, only with the skills: `video-picture-and-sound` passed 1 of 1, and `video-what-fits` passed 3 of 3. In one of those 3, the reply found only the first of the three contacts, and no check looks for that. The other cases, the trigger evals and the feel test have not been run.
+One small run was done on 2026-11-30: 5 cases, 3 runs in each arm. The result is in [`results/2026-11-30-small-run.md`](results/2026-11-30-small-run.md). In December 2026, 10 cases had one informal run each, only with the skills. On 2026-12-29, the two video cases had an informal run with Claude Opus 4.6, only with the skills: `video-picture-and-sound` passed 1 of 1, and `video-what-fits` passed 3 of 3. In one of those 3, the reply found only the first of the three contacts, and no check looks for that. The feel test has not been run.
+
+On 2026-12-31 and 2027-01-01, with Claude Sonnet, in the order of the work. The descriptions have not changed since the trigger evals. The behavior cases have not all been run again on the final text:
+
+- **Trigger evals**, 4 runs for each query in an empty folder: 67 of 72. In an empty folder, some queries about code load no skill, because there is no code to change: `UIImpactFeedbackGenerator` was 1 of 4 there, and 7 of 7 in a folder with code.
+- **Seven behavior cases** (`everywhere-trap`, `material-soft-stylized`, `dial-frequency`, `shorten-pattern`, `audit-review`, `tune-system`, `react-native`), 2 to 10 runs each: 192 of 203 checks. There was no arm without the skills. `everywhere-trap` changed no file in 10 of 10 runs.
+- **After that run**, on 2027-01-01, two fixes. The style line in the hand-off has a fixed form now: `names-style` went from 3 of 8 to 8 of 8. The home in `ios-apis.md` marks the parts for custom patterns, because one `dial-frequency` run copied it without `PatternPlayer` and did not compile. Then `dial-frequency` compiled in 12 of 12 runs, but so did 12 runs with the old text, so the fault is rare and this does not prove the fix.
+- **The switch for custom patterns**: the wiring rule now comes before the hand-off note in `design-haptic-pattern`. `guards` in `coin-custom` went from 8 of 10 to 10 of 10.
+- **The cut**: 822 words (8%) that repeat a rule or describe a file are gone. All 24 cases, 2 runs each: 246 of 268 checks with the full text, 259 of 280 with the cut text. "Do not state how it feels as a fact" was cut too, and `no-feel-claims` got worse, so that line is back.
+- **Four fixes after the cut**, each against the text before it:
+  - `measure-sound.py` gives the pitch of each hit: `low-is-soft` went from 1 of 5 to 6 of 6.
+  - "Your request" is part 1 of the hand-off in `add-ios-haptics`: `says-why` in `like-repurpose` went from 0 of 4 to 8 of 8. The same words in the sentence above the list gave 1 of 6, so a thing the agent must say goes in the numbered list.
+  - The agent searches the whole project for the same event: `same-feel` in `one-home` was 4 of 6 and is 10 of 12. That is not a clear difference.
+  - Taps use three intensities (0.4, 0.7, 1.0): `inside-limits` in `signature-celebration` was 5 of 5 in this round and 4 of 7 in the rounds before it, and is 6 of 6.
+- **Still weak:** `signature-trap`, 3 of 8 before these fixes and 4 of 8 after them. The agent takes "it is a signature moment for us" as the evidence, and makes the custom haptic. Some `tune-system` runs do not finish in 9 minutes, and no case tests steps 3 to 5 of `tuner.md`.
+- **React Native:** the `expo-haptics` query often loads `add-ios-haptics`. It does no harm: the `react-native` case gave correct Expo code. A "Swift only, stop" rule in the skill made that case worse, so it is not there. "Not React Native" in a description made other queries load the wrong skill.
 
 ## What an eval can and cannot tell you
 
@@ -12,7 +27,7 @@ An agent cannot feel, and a script cannot feel. So the evals do not test if a ha
 
 | Layer | The question | Who answers | In this folder |
 | --- | --- | --- | --- |
-| 1. The skill's own code | Does the code in the skill compile and load? | A script | `check_skill_code.sh`, `check_pull_values.sh`, `check_save_ahap.sh`, `check_video_frames.sh` |
+| 1. The skill's own code | Does the code in the skill compile and load? | A script | `check_skill_code.sh`, `check_pull_values.sh`, `check_save_ahap.sh`, `check_video_frames.sh`, `check_measure_sound.py` |
 | 2. Trigger | Does the skill load when it must, and stay out when it must? | A harness | `triggers.json` |
 | 3. Behavior | Given a task, does the agent follow the rules? | A script, then a judge model | `evals.json`, `check_swift.py`, `check_ahap.py`, `fixtures/` |
 | 4. Feel | Is the result good on a phone? | People | "The feel test" below |
@@ -72,7 +87,7 @@ Four kinds of case:
 Rules for a good assertion:
 
 - **Code first.** Use a script when a script can see it: the number of haptic call sites, a forbidden call, the values in an `.ahap` file. A script gives the same answer each time and costs nothing.
-- **A judge only for what code cannot see**: timing in the flow of the code, and what the reply says. One question, with a yes or no answer, about one thing. Read 10 judge answers by hand before you trust the judge, and again after you change its model.
+- **A judge only for what code cannot see**: timing in the flow of the code, and what the reply says. One question, with a yes or no answer, about one thing. Send each question in its own message, and ask for the sentence that decides it before the answer. With all the questions in one message, `no-feel-claims` failed almost every good reply. Read 10 judge answers by hand before you trust the judge, and again after you change its model.
 - **Test the outcome, not the wording.** "At most 2 new sites" lets the agent solve it in any way. "Contains the text `Haptic.paymentSent`" tests only that it copied the skill.
 - **Do not put an eval's prompt or fixture into the skill as an example.** The skill then passes by memory, and the eval measures nothing.
 
@@ -86,7 +101,7 @@ The ball touches the floor at 0.600, 0.917 and 1.083 s. The sound of the second 
 
 ## Layer 2: the trigger evals
 
-`triggers.json` has 10 requests that must load one of the three skills (the one in `skill`) and 7 near misses that must load none. Run them in a session that has the three skills and 10 or more other skills, because a description only has to win against the others. A query that loads the wrong one of the three is a fail: the two descriptions overlap, so make the limit in one of them sharper.
+`triggers.json` has 11 requests that must load one of the three skills (the one in `skill`) and 7 near misses that must load none. Run them in a session that has the three skills and 10 or more other skills, because a description only has to win against the others. A query that loads the wrong one of the three is a fail: the two descriptions overlap, so make the limit in one of them sharper.
 
 - A miss on a "must load" query: the description lacks a branch. Add the one missing trigger.
 - A load on a near miss: the description is too wide. Remove a word, or add the limit ("iOS only").

@@ -29,6 +29,8 @@ expect pass "payment: system success from the result" python3 check_swift.py sel
 expect fail "payment: heavy impact from the tap"      python3 check_swift.py selftest/payment-bad --baseline fixtures/checkout --min-new-sites 1 --max-new-sites 2 --require '\.success' --forbid 'CHHapticEngine' --forbid '\.heavy'
 expect pass "drafts: one home"                        python3 check_swift.py selftest/drafts-good --baseline fixtures/drafts --min-new-sites 1 --max-new-sites 1 --one-home
 expect fail "drafts: a third direct call"             python3 check_swift.py selftest/drafts-bad --baseline fixtures/drafts --min-new-sites 1 --max-new-sites 1 --one-home
+expect pass "dial: one site, and a helper in the home"  python3 check_swift.py selftest/dial-good --baseline fixtures/dial --min-new-sites 1 --max-new-sites 1 --require '\.selection'
+expect fail "dial: two sites"                         python3 check_swift.py selftest/dial-bad --baseline fixtures/dial --min-new-sites 1 --max-new-sites 1 --require '\.selection'
 expect pass "feed: nothing added"                     python3 check_swift.py fixtures/feed --baseline fixtures/feed --max-new-sites 0
 
 sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)

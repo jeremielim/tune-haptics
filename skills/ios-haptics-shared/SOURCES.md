@@ -39,11 +39,11 @@ The guides give almost no numbers. These are the skills' own starting values. A 
 | --- | --- |
 | Tap starts 0.10 s or more apart | Android says a key click is 10 to 20 ms and the motor can ring 20 to 50 ms more. 0.10 s leaves room for both. |
 | People notice a gap between sound and feel from about 50 ms | Studies of sound and touch timing report about 50 to 100 ms, on hardware that is not an iPhone. Read only as summaries. |
-| Intensity steps of 0.25 or more; rhythm first | Studies of vibration patterns ("tactons") report that people tell about 3 levels of strength apart on a phone, and tell rhythms apart best. Read only as summaries. |
+| Three intensities (0.4, 0.7, 1.0), or steps of 0.25 or more; rhythm first | Studies of vibration patterns ("tactons") report that people tell about 3 levels of strength apart on a phone, and tell rhythms apart best. Read only as summaries. |
 | 0.5 s, 0.3 s, 4 events, the ramp values (`pattern-limits.md`) | The skills' defaults, set so the system-like patterns in hapcha's own templates pass. |
 | A celebration of 1.5 s and 8 events at most | The skills' own starting values. |
 | 0.05 s between a sound and its contact (`video.md`) | The same studies as the gap of about 50 ms between sound and feel. |
-| All values in `materials.md` | The skills' own starting values. Not measured on a phone. |
+| All values in `materials.md`, and the pitch limits in `measure-sound.py` (250 Hz, 1500 Hz) | The skills' own starting values. Not measured on a phone. |
 | The "meant to feel like" table (`design-haptic-pattern`) | The skills' defaults. The values for the system feedbacks are hapcha's approximations, not Apple's numbers. |
 
 ## Links

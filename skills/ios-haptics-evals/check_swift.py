@@ -22,9 +22,10 @@ import re
 import sys
 
 SITE = re.compile(
-    r"\.sensoryFeedback\s*\(|\.haptic\s*\(|\.impactOccurred\s*\(|\.notificationOccurred\s*\("
+    r"\.sensoryFeedback\s*\(|(?<!\bself)\.haptic\s*\(|\.impactOccurred\s*\(|\.notificationOccurred\s*\("
     r"|\.selectionChanged\s*\(|\.playPattern\s*\(|PatternPlayer\.shared\.play\s*\(|\.makePlayer\s*\("
 )
+# `self.haptic(` is not a site: it is one helper in the home that calls the other.
 # A definition is not a site: `func haptic(` in the home, or the player's own body.
 DEFINITION = re.compile(r"func\s+(haptic|play)\s*[<(]")
 KIND = re.compile(

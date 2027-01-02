@@ -1,7 +1,5 @@
 # Haptics from a video
 
-How to look at a video or a screen recording, find the moments, and say which ones earn a haptic. You cannot play a video, but you can read its frames as pictures.
-
 ## 1. Look at the full video
 
 Make the sheets in a temporary folder, not in the project. `video-frames.sh` is next to this file:
@@ -15,7 +13,7 @@ Read every sheet. Pink lines divide the frames. Each frame is the full picture a
 
 Write a list of **events**, each with a rough time: a thing lands, stops, snaps, breaks, changes state, or starts to move. Look at the things that do not move too, because a contact needs two things.
 
-When the script made `sound.wav`, measure it now ("Read the dials from the media" in [`materials.md`](materials.md)). A short Python script with only the standard library (`wave`) can find the start, the level and the main frequency of each hit. Write a second list, of the **hits**, each with its time. Do not join the two lists yet: a hit is not proof that something on screen landed.
+When the script made `sound.wav`, measure it now: `python3 measure-sound.py "$frames/sound.wav"`, next to this file. It prints the start, the level, the pitch and the hardness of each hit. Write a second list, of the **hits**, each with its time. Do not join the two lists yet: a hit is not proof that something on screen landed.
 
 A video longer than 6 s gets wider steps, and a fast hit can fall between two of them. Use `STEP=0.1`, or ask which part matters.
 
